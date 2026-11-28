@@ -129,7 +129,6 @@ class PPO(Algorithm):
         for g in self.opt.param_groups:
             g["lr"] = c.lr
         pg_l, v_l, ent_l, kl_l, cf_l = [], [], [], [], []
-        warm = self.updates < int(getattr(c, 'value_warmup', 0))
         epochs_run = 0
         stop = False
         for _ in range(c.n_epochs):
@@ -145,7 +144,7 @@ class PPO(Algorithm):
                 pg = -torch.min(ratio * a, ratio.clamp(1 - c.clip, 1 + c.clip) * a).mean()
                 vl = 0.5 * (ret[idx] - v).pow(2).mean()
                 ent_m = ent.mean()
-                loss = c.vf_coef * vl if warm else pg + c.vf_coef * vl - c.ent_coef * ent_m
+                loss = pg + c.vf_coef * vl - c.ent_coef * ent_m
                 self.opt.zero_grad()
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(self.policy.parameters(), c.max_grad_norm)

@@ -1,18 +1,13 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { VehicleConfig, VehicleState } from '../types'
 
 const UP = new THREE.Vector3(0, 1, 0)
-// scratch objects: nothing is allocated per frame, so the garbage collector never causes a hitch
-const _d = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3()
-const _hubIn = new THREE.Vector3(), _top = new THREE.Vector3()
-const _qt = new THREE.Quaternion(), _sq = new THREE.Quaternion() // target / eased body attitude
 
 function Bar({ innerRef, r = 0.04, color = '#111' }: { innerRef: React.Ref<THREE.Mesh>; r?: number; color?: string }) {
   return (
-    <mesh ref={innerRef}>
+    <mesh ref={innerRef} castShadow>
       <cylinderGeometry args={[r, r, 1, 8]} />
       <meshStandardMaterial color={color} roughness={0.5} metalness={0.6} />
     </mesh>
@@ -21,7 +16,7 @@ function Bar({ innerRef, r = 0.04, color = '#111' }: { innerRef: React.Ref<THREE
 
 function setBar(m: THREE.Mesh | null, a: THREE.Vector3, b: THREE.Vector3) {
   if (!m) return
-  const d = _d.copy(b).sub(a)
+  const d = b.clone().sub(a)
   const len = d.length()
   m.position.copy(a).addScaledVector(d, 0.5)
   m.quaternion.setFromUnitVectors(UP, d.normalize())
@@ -29,27 +24,12 @@ function setBar(m: THREE.Mesh | null, a: THREE.Vector3, b: THREE.Vector3) {
 }
 
 function Wheel({ r, w, innerRef }: { r: number; w: number; innerRef: React.Ref<THREE.Group> }) {
-  // the 20 paddle lugs are merged into one mesh: 4 draw calls for all four wheels instead of 80
-  const lugGeo = useMemo(() => {
-    const parts: THREE.BufferGeometry[] = []
-    for (let i = 0; i < 20; i++) {
-      const a = (i / 20) * Math.PI * 2
-      const g = new THREE.BoxGeometry(w * 0.96, r * 0.1, r * 0.2)
-      g.applyMatrix4(new THREE.Matrix4().compose(
-        new THREE.Vector3(0, Math.sin(a) * r * 0.99, Math.cos(a) * r * 0.99),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(-a + Math.PI / 2, 0, 0)),
-        new THREE.Vector3(1, 1, 1)))
-      parts.push(g)
-    }
-    const m = mergeGeometries(parts)!
-    parts.forEach((p) => p.dispose())
-    return m
-  }, [r, w])
+  const lugs = useMemo(() => Array.from({ length: 20 }, (_, i) => (i / 20) * Math.PI * 2), [])
   return (
     <group ref={innerRef}>
       <group rotation={[0, 0, Math.PI / 2]}>
         <mesh castShadow>
-          <cylinderGeometry args={[r * 0.94, r * 0.94, w, 24]} />
+          <cylinderGeometry args={[r * 0.94, r * 0.94, w, 28]} />
           <meshStandardMaterial color="#141414" roughness={0.95} />
         </mesh>
         <mesh>
@@ -62,9 +42,12 @@ function Wheel({ r, w, innerRef }: { r: number; w: number; innerRef: React.Ref<T
         </mesh>
       </group>
       {/* paddle/knobby lugs: visible spin */}
-      <mesh geometry={lugGeo}>
-        <meshStandardMaterial color="#0c0c0c" roughness={1} />
-      </mesh>
+      {lugs.map((a, i) => (
+        <mesh key={i} position={[0, Math.sin(a) * r * 0.99, Math.cos(a) * r * 0.99]} rotation={[-a + Math.PI / 2, 0, 0]} castShadow>
+          <boxGeometry args={[w * 0.96, r * 0.1, r * 0.2]} />
+          <meshStandardMaterial color="#0c0c0c" roughness={1} />
+        </mesh>
+      ))}
     </group>
   )
 }
@@ -75,8 +58,6 @@ export default function Truck({ getState, cfg }: { getState: () => VehicleState 
   const arms = Array.from({ length: 16 }, () => useRef<THREE.Mesh>(null)) // 4 per wheel: upper, lower, shock, tie
   const R = cfg.wheel_radius
   const W = 0.55
-  // per-frame low-pass state (same idea as the folio car: ease pitch/roll and the suspension spring every render frame)
-  const att = useRef({ init: false, comp: [0, 0, 0, 0], px: 0, py: 0, pz: 0 })
   const mounts = useMemo(() => {
     const x = cfg.wheel_x
     return [
@@ -85,39 +66,28 @@ export default function Truck({ getState, cfg }: { getState: () => VehicleState 
     ]
   }, [cfg])
 
-  useFrame((_, dt) => {
+  useFrame(() => {
     const s = getState()
     if (!s || !root.current) return
     root.current.position.set(s.p[0], s.p[1], s.p[2])
-    const A = att.current
-    const jump = !A.init || Math.hypot(s.p[0] - A.px, s.p[1] - A.py, s.p[2] - A.pz) > 6 // new episode / replay seek: snap, don't glide
-    _qt.set(s.q[1], s.q[2], s.q[3], s.q[0])
-    if (jump) {
-      _sq.copy(_qt)
-      for (let i = 0; i < 4; i++) A.comp[i] = s.comp[i]
-      A.init = true
-    } else {
-      _sq.slerp(_qt, 1 - Math.exp(-Math.min(dt, 0.05) * 16))
-    }
-    A.px = s.p[0]; A.py = s.p[1]; A.pz = s.p[2]
-    root.current.quaternion.copy(_sq)
-    const kc = 1 - Math.exp(-Math.min(dt, 0.05) * 22)
-    for (let i = 0; i < 4; i++) A.comp[i] += (s.comp[i] - A.comp[i]) * kc
+    root.current.quaternion.set(s.q[1], s.q[2], s.q[3], s.q[0])
     for (let i = 0; i < 4; i++) {
-      const hubY = -(cfg.susp_len - A.comp[i] - R)
+      const hubY = -(cfg.susp_len - s.comp[i] - R)
       const m = mounts[i]
+      const hub = new THREE.Vector3(m.x, hubY, m.z)
       const side = Math.sign(m.x)
       const g = wheels[i].current
       if (g) {
-        g.position.set(m.x, hubY, m.z)
+        g.position.copy(hub)
         g.rotation.set(s.wa[i], i < 2 ? s.steer : 0, 0, 'YXZ')
         // wheel angle is rotation about axle after steering: YXZ order applies steer first
       }
-      _hubIn.set(m.x - side * 0.28, hubY, m.z)
-      setBar(arms[i * 4].current, _a.set(side * 0.55, -0.12, m.z), _top.copy(_hubIn).setY(hubY + 0.12))
-      setBar(arms[i * 4 + 1].current, _a.set(side * 0.55, -0.45, m.z), _top.copy(_hubIn).setY(hubY - 0.12))
-      setBar(arms[i * 4 + 2].current, _a.set(side * 0.75, 0.35, m.z), _top.set(_hubIn.x + side * 0.1, hubY + 0.25, m.z))
-      setBar(arms[i * 4 + 3].current, _b.set(side * 0.3, -0.35, m.z + (i < 2 ? -0.35 : 0.35)), _hubIn)
+      const inner = (y: number) => new THREE.Vector3(side * 0.55, y, m.z)
+      const hubIn = new THREE.Vector3(m.x - side * 0.28, hubY, m.z)
+      setBar(arms[i * 4].current, inner(-0.12), hubIn.clone().add(new THREE.Vector3(0, 0.12, 0)))
+      setBar(arms[i * 4 + 1].current, inner(-0.45), hubIn.clone().add(new THREE.Vector3(0, -0.12, 0)))
+      setBar(arms[i * 4 + 2].current, new THREE.Vector3(side * 0.75, 0.35, m.z), hubIn.clone().add(new THREE.Vector3(side * 0.1, 0.25, 0)))
+      setBar(arms[i * 4 + 3].current, new THREE.Vector3(side * 0.3, -0.35, m.z + (i < 2 ? -0.35 : 0.35)), hubIn)
     }
   })
 

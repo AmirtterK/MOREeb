@@ -26,8 +26,7 @@ from moreeb.terrain import Terrain
 
 sys.setswitchinterval(0.001)  # let the asyncio/WebSocket thread run often while the trainer thread is busy
 CKPT_DIR = Path(os.environ.get("MOREEB_CKPT_DIR", Path(__file__).parent / "checkpoints"))
-FRAME_HZ = 60.0  # poll rate (Windows timers round to ~15.6 ms). Every control step published since the last poll is sent, so 1x/2x play back evenly.
-MAX_PER_POLL = 4  # at fast sim speeds only a few evenly spaced frames per poll are sent (the browser interpolates by sim time)
+FRAME_HZ = 40.0  # loop rate; Windows timers round to ~15.6 ms, so this lands near 32 fps and only sends new frames
 STATS_HZ = 4.0
 
 session: TrainingSession | None = None
@@ -59,7 +58,7 @@ def dumps(o) -> str:
     return json.dumps(clean(o), separators=(",", ":"))
 
 
-def frame_message(s: dict, with_viz: bool = True) -> dict:
+def frame_message(s: dict) -> dict:
     r = lambda a, n: np.round(np.asarray(a, float), n).tolist()
     d = {"type": "frame", "seq": s["seq"], "mode": s["mode"], "ep": s["ep"], "t": round(float(s["t"]), 3),
          "p": r(s["p"], 3), "q": r(s["q"], 4), "v": r(s["v"], 2), "wa": r(s["wa"], 3), "om": r(s["om"], 1),
@@ -67,9 +66,9 @@ def frame_message(s: dict, with_viz: bool = True) -> dict:
          "steer": round(float(s["steer"]), 3), "act": r(s["act"], 3), "ctrl": r(s["ctrl"], 3),
          "elev": round(float(s["elev"]), 2), "dist": round(float(s["dist"]), 1),
          "speed": round(float(s["speed"]), 2), "slip_mean": round(float(s["slip_mean"]), 3)}
-    if with_viz and s.get("obs") is not None:
+    if s.get("obs") is not None:
         d["obs"] = r(s["obs"], 2)
-    viz = s.get("viz") if with_viz else None
+    viz = s.get("viz")
     if viz:
         d["viz"] = {"a": [r(x, 2) for x in viz["actor"]], "c": [r(x, 2) for x in viz["critic"]],
                     "mean": r(s["vmean"], 3), "value": round(float(s["vvalue"]), 3)}
@@ -98,20 +97,10 @@ async def frame_pump():
     last = -1
     while True:
         await asyncio.sleep(1.0 / FRAME_HZ)
-        if not session or not clients:
-            if session and session.latest is not None:
-                last = session.latest["seq"]
-            continue
-        new = session.frames_since(last)
-        if not new:
-            continue
-        last = new[-1]["seq"]
-        if len(new) > MAX_PER_POLL:  # evenly spaced subset that always ends on the newest frame
-            step = len(new) / MAX_PER_POLL
-            new = [new[min(len(new) - 1, int(round((i + 1) * step)) - 1)] for i in range(MAX_PER_POLL)]
-        # one websocket message per poll: a JSON array of frames; only the newest carries the network activations
-        msgs = [frame_message(f, with_viz=(i == len(new) - 1)) for i, f in enumerate(new)]
-        await broadcast(dumps(msgs[0]) if len(msgs) == 1 else dumps({"type": "frames", "frames": msgs}))
+        s = session.latest if session else None
+        if s is not None and s["seq"] != last and clients:
+            last = s["seq"]
+            await broadcast(dumps(frame_message(s)))
 
 
 async def stats_pump():

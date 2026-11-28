@@ -8,15 +8,42 @@ import Truck from './Truck'
 import { Ghosts, Trail } from './Overlays'
 import type { VehicleState } from '../types'
 
-/** Flat desert floor around the hill. (The decorative background dune balls were removed.) */
-function Ground() {
+/** Decorative horizon dunes (NOT part of the physics terrain). Seeded so they never change between reloads. */
+function FarDunes() {
+  const dunes = useMemo(() => {
+    let s = 1234567
+    const rnd = () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296)
+    const out: { p: [number, number, number]; sc: [number, number, number]; ry: number }[] = []
+    for (let i = 0; i < 90; i++) {
+      const a = rnd() * Math.PI * 2
+      const d = 140 + rnd() * 1500
+      const x = Math.cos(a) * d * 1.2
+      const z = 110 + Math.sin(a) * d
+      const big = 60 + rnd() * 260
+      const sz = big * (0.5 + rnd() * 0.9)
+      // keep every dune completely outside the playable terrain (x in [-60,60], z in [-30,260])
+      if (Math.abs(x) - big < 110 && z + sz > -80 && z - sz < 330) continue
+      const h = (10 + rnd() * 45) * (0.5 + d / 1500)
+      out.push({ p: [x, h * 0.25 - 12, z], sc: [big, h, sz], ry: 0 })
+    }
+    return out
+  }, [])
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -12.5, 100]} receiveShadow>
-      <circleGeometry args={[4000, 32]} />
-      <meshStandardMaterial color="#c88f4d" roughness={1} />
-    </mesh>
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -12.5, 100]} receiveShadow>
+        <circleGeometry args={[4000, 48]} />
+        <meshStandardMaterial color="#c88f4d" roughness={1} />
+      </mesh>
+      {dunes.map((d, i) => (
+        <mesh key={i} position={d.p} scale={d.sc} rotation={[0, d.ry, 0]}>
+          <sphereGeometry args={[1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshStandardMaterial color={i % 3 === 0 ? '#d69a55' : '#c98a45'} roughness={1} />
+        </mesh>
+      ))}
+    </group>
   )
 }
+
 function Markers() {
   const t = useApp((s) => s.terrain)!
   const [sx, sy, sz] = t.summit
@@ -58,10 +85,6 @@ function StartLine() {
   )
 }
 
-const _p = new THREE.Vector3(), _fwd = new THREE.Vector3(), _want = new THREE.Vector3(), _tmp = new THREE.Vector3()
-const _q = new THREE.Quaternion()
-const _top = new THREE.Vector3(130, 100, -40), _topLook = new THREE.Vector3(0, 20, 78)
-
 function Rig({ getState }: { getState: () => VehicleState | null }) {
   const mode = useApp((s) => s.cameraMode)
   const { camera } = useThree()
@@ -72,38 +95,35 @@ function Rig({ getState }: { getState: () => VehicleState | null }) {
 
   useFrame((_, dt) => {
     const s = getState()
-    const p = s ? _p.set(s.p[0], s.p[1], s.p[2]) : _p.set(0, 2, 6)
-    if (s) _q.set(s.q[1], s.q[2], s.q[3], s.q[0]); else _q.identity()
-    const fwd = _fwd.set(0, 0, 1).applyQuaternion(_q)
+    const p = s ? new THREE.Vector3(...s.p) : new THREE.Vector3(0, 2, 6)
+    const q = s ? new THREE.Quaternion(s.q[1], s.q[2], s.q[3], s.q[0]) : new THREE.Quaternion()
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q)
     fwd.y = 0
     if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, 1)
     fwd.normalize()
-    const k = 1 - Math.exp(-Math.min(dt, 0.1) * 4)
+    const k = 1 - Math.exp(-dt * 4)
     if (mode === 'chase') {
-      _want.copy(p).addScaledVector(fwd, -15).y += 6.5
-      smooth.current.lerp(_want, k)
+      const want = p.clone().addScaledVector(fwd, -15).add(new THREE.Vector3(0, 6.5, 0))
+      smooth.current.lerp(want, k)
       camera.position.copy(smooth.current)
-      _tmp.copy(p).addScaledVector(fwd, 8).y += 1.5
-      look.current.lerp(_tmp, k)
+      look.current.lerp(p.clone().addScaledVector(fwd, 8).add(new THREE.Vector3(0, 1.5, 0)), k)
       camera.lookAt(look.current)
     } else if (mode === 'side') {
-      _want.copy(p); _want.x += 34; _want.y += 6; _want.z += 4
-      smooth.current.lerp(_want, k)
+      const want = p.clone().add(new THREE.Vector3(34, 6, 4))
+      smooth.current.lerp(want, k)
       camera.position.copy(smooth.current)
-      _tmp.copy(p); _tmp.y += 2; _tmp.z += 6
-      look.current.lerp(_tmp, k)
+      look.current.lerp(p.clone().add(new THREE.Vector3(0, 2, 6)), k)
       camera.lookAt(look.current)
     } else if (mode === 'analysis') {
-      camera.position.lerp(_top, k)
-      look.current.lerp(_topLook, k)
+      camera.position.lerp(new THREE.Vector3(150, 120, -55), k)
+      look.current.lerp(new THREE.Vector3(0, 28, 105), k)
       camera.lookAt(look.current)
     } else if (controls.current) {
-      _tmp.copy(p).y += 1.5
-      controls.current.target.lerp(_tmp, k)
+      controls.current.target.lerp(p.clone().add(new THREE.Vector3(0, 1.5, 0)), k)
       controls.current.update()
     }
     if (sun.current) {
-      sun.current.position.set(p.x + 125, p.y + 58, p.z - 98)
+      sun.current.position.set(p.x + 90, p.y + 120, p.z - 60)
       sun.current.target.position.copy(p)
       sun.current.target.updateMatrixWorld()
     }
@@ -114,16 +134,16 @@ function Rig({ getState }: { getState: () => VehicleState | null }) {
       {mode === 'orbit' && <OrbitControls ref={controls} makeDefault enableDamping maxDistance={500} minDistance={5} maxPolarAngle={Math.PI * 0.495} />}
       <directionalLight
         ref={sun}
-        intensity={3.0}
+        intensity={3.2}
         color="#ffe2b0"
         castShadow
-        shadow-mapSize={[2048, 2048]} shadow-radius={3}
-        shadow-camera-left={-90}
-        shadow-camera-right={90}
-        shadow-camera-top={90}
-        shadow-camera-bottom={-90}
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-70}
+        shadow-camera-right={70}
+        shadow-camera-top={70}
+        shadow-camera-bottom={-70}
         shadow-camera-near={1}
-        shadow-camera-far={500}
+        shadow-camera-far={400}
         shadow-bias={-0.0004}
         shadow-normalBias={0.6}
       />
@@ -139,10 +159,10 @@ export default function Scene({ getState }: { getState: () => VehicleState | nul
       <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(0.75, d - 0.25))} onIncline={() => setDpr((d) => Math.min(1.5, d + 0.25))} />
       <color attach="background" args={['#e9c99b']} />
       <fog attach="fog" args={['#eacb9d', 220, 2600]} />
-      <Sky distance={450000} sunPosition={[125, 58, -98]} turbidity={9} rayleigh={1.6} mieCoefficient={0.012} mieDirectionalG={0.85} />
-      <hemisphereLight args={['#bcd4ff', '#c98a45', 0.4]} />
+      <Sky distance={450000} sunPosition={[90, 120, -60]} turbidity={9} rayleigh={1.6} mieCoefficient={0.012} mieDirectionalG={0.85} />
+      <hemisphereLight args={['#bcd4ff', '#c98a45', 0.7]} />
       <Rig getState={getState} />
-      <Ground />
+      <FarDunes />
       <Terrain />
       <Markers />
       <StartLine />

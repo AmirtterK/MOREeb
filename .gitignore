@@ -1,4 +1,4 @@
-# Python
+﻿# Python
 backend/.venv/
 __pycache__/
 *.pyc
@@ -11,4 +11,5 @@ frontend/*.tsbuildinfo
 *.log
 *.err
 # Training artifacts (regenerable)
-backend/checkpoints*/
+backend/checkpoints/
+backend/checkpoints_cli/

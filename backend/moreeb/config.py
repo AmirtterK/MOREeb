@@ -1,10 +1,7 @@
 """Central, serialisable configuration for the whole project."""
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, asdict, fields
-
-from .terrain import SUMMIT_Z
 
 
 @dataclass
@@ -21,7 +18,7 @@ class VehicleConfig:
     susp_k: float = 30000.0
     susp_c: float = 4500.0
     bump_k: float = 250000.0
-    drive_torque: float = float(os.environ.get('MOREEB_TORQUE', '8000'))     # Nm per wheel (4WD)
+    drive_torque: float = 2600.0     # Nm per wheel (4WD)
     omega_free: float = 70.0         # rad/s where drive torque tapers to zero
     brake_torque: float = 3200.0
     max_steer: float = 0.5           # rad
@@ -64,12 +61,12 @@ class RewardWeights:
 class EnvConfig:
     control_hz: int = 20
     physics_hz: int = 120
-    max_time: float = 40.0
+    max_time: float = 50.0
     stuck_time: float = 8.0        # s without a new best elevation
     stuck_margin: float = 0.3      # m
     x_limit: float = 45.0
     z_back_limit: float = -10.0
-    summit_z: float = SUMMIT_Z - 2.0   # finish line just before the flag, on the plateau
+    summit_z: float = 190.0
     flip_up: float = 0.1
     settle_time: float = 0.6
     randomize_start: bool = True
@@ -80,21 +77,20 @@ class EnvConfig:
 
 @dataclass
 class PPOConfig:
-    lr: float = 1e-3
+    lr: float = 3e-4
     gamma: float = 0.99
     gae_lambda: float = 0.95
     clip: float = 0.2
     ent_coef: float = 0.003
     vf_coef: float = 0.5
-    n_steps: int = 512
-    batch_size: int = 128
+    n_steps: int = 2048
+    batch_size: int = 256
     n_epochs: int = 8
     max_grad_norm: float = 0.5
     target_kl: float = 0.05
     hidden: tuple = (64, 64)
-    total_timesteps: int = 800_000
+    total_timesteps: int = 3_000_000
     seed: int = 0
-    value_warmup: int = 8        # first N updates train only the critic (the policy is frozen) so early advantages are not noise
 
 
 def to_dict(obj) -> dict:

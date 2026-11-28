@@ -8,7 +8,7 @@ import time
 import numpy as np
 
 from moreeb.physics import Vehicle
-from moreeb.terrain import Terrain, SUMMIT_Z, MU_SCALE
+from moreeb.terrain import Terrain, SUMMIT_Z
 
 
 def drive(veh, seconds, throttle=0.0, steer=0.0, brake=0.0, hz=120):
@@ -22,11 +22,11 @@ def test_terrain_profile():
     h, _, dz = t.height_grad(np.zeros_like(zs), zs)
     slope_deg = np.degrees(np.arctan(dz))
     print(f"summit height {t.height(0.0, SUMMIT_Z):.1f} m, max slope {slope_deg.max():.1f} deg")
-    assert 25 < t.height(0.0, SUMMIT_Z) < 60
+    assert 40 < t.height(0.0, SUMMIT_Z) < 75
     assert slope_deg.max() > 22
     mu = t.friction(*np.meshgrid(np.linspace(-45, 45, 60), np.linspace(0, 200, 120)))
     print(f"mu range {mu.min():.2f}..{mu.max():.2f}")
-    assert mu.min() / MU_SCALE < 0.5 and mu.max() / MU_SCALE > 0.85
+    assert mu.min() < 0.5 and mu.max() > 0.85
 
 
 def test_analytic_gradient_matches_finite_difference():
@@ -86,7 +86,7 @@ def test_full_throttle_on_soft_sand_spins_more_than_moderate():
 
 def test_rolls_back_downhill_when_idle():
     veh = Vehicle(Terrain())
-    veh.reset(0.0, 40.0, 0.0)   # mid-ramp
+    veh.reset(0.0, 100.0, 0.0)
     drive(veh, 0.6, brake=1.0)
     z0 = veh.p[2]
     drive(veh, 3.0)
@@ -102,7 +102,7 @@ def test_stable_over_long_random_driving():
         drive(veh, 0.5, rng.uniform(0, 1), rng.uniform(-1, 1) * 0.5, rng.uniform(0, 0.3))
         assert np.all(np.isfinite(veh.p)) and np.all(np.isfinite(veh.v))
         assert np.linalg.norm(veh.q) > 0.99
-        if veh.p[2] > 148 or abs(veh.p[0]) > 55:
+        if veh.p[2] > 190 or abs(veh.p[0]) > 55:
             break
 
 

@@ -24,44 +24,20 @@ export function tractionColor(mu: number, out: THREE.Color) {
   return out.setRGB(...stops[stops.length - 1][1])
 }
 
-/** Deterministic smooth value noise (no repeating pattern, no per-pixel speckle). */
-function hash2(ix: number, iz: number) {
-  let h = (ix * 374761393 + iz * 668265263) | 0
-  h = Math.imul(h ^ (h >>> 13), 1274126177)
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
-}
-function vnoise(x: number, z: number) {
-  const ix = Math.floor(x), iz = Math.floor(z)
-  const fx = x - ix, fz = z - iz
-  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz)
-  const a = hash2(ix, iz), b = hash2(ix + 1, iz), c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1)
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v // 0..1
-}
-function fbm(x: number, z: number) {
-  return vnoise(x, z) * 0.55 + vnoise(x * 2.1 + 7.3, z * 2.1 - 3.1) * 0.3 + vnoise(x * 4.7 - 11.9, z * 4.7 + 5.5) * 0.15 // 0..1
-}
-
-/** Tileable, soft sand relief map: layered smooth noise stretched a little along the wind, no white-noise dots. */
 function sandTexture() {
-  const s = 256
+  const s = 512
   const c = document.createElement('canvas')
   c.width = c.height = s
   const g = c.getContext('2d')!
-  const img = g.createImageData(s, s)
-  const per = (x: number, z: number, p: number) => {
-    // periodic value noise: wrap lattice coordinates so the texture tiles seamlessly
-    const ix = Math.floor(x), iz = Math.floor(z)
-    const fx = x - ix, fz = z - iz
-    const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz)
-    const h = (i: number, j: number) => hash2(((i % p) + p) % p, ((j % p) + p) % p)
-    const a = h(ix, iz), b = h(ix + 1, iz), cc = h(ix, iz + 1), d = h(ix + 1, iz + 1)
-    return a + (b - a) * u + (cc - a) * v + (a - b - cc + d) * u * v
-  }
+  g.fillStyle = '#808080'
+  g.fillRect(0, 0, s, s)
+  const img = g.getImageData(0, 0, s, s)
   for (let y = 0; y < s; y++)
     for (let x = 0; x < s; x++) {
-      const fx = x / s, fy = y / s
-      const n = per(fx * 4, fy * 10, 4) * 0.5 + per(fx * 8 + 3, fy * 20, 8) * 0.3 + per(fx * 16, fy * 36, 16) * 0.2
-      const val = Math.max(0, Math.min(255, 70 + n * 120))
+      const u = x / s * Math.PI * 2, v = y / s * Math.PI * 2
+      const r = Math.sin(u * 6 + Math.sin(v * 3) * 1.8) * 0.5 + Math.sin(u * 13 + v * 2 + Math.sin(v * 5)) * 0.25
+      const n = (Math.random() - 0.5) * 0.35
+      const val = Math.max(0, Math.min(255, 128 + (r + n) * 90))
       const i = (y * s + x) * 4
       img.data[i] = img.data[i + 1] = img.data[i + 2] = val
       img.data[i + 3] = 255
@@ -69,9 +45,10 @@ function sandTexture() {
   g.putImageData(img, 0, 0)
   const t = new THREE.CanvasTexture(c)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.anisotropy = 4
+  t.anisotropy = 8
   return t
 }
+
 function build(t: TerrainData) {
   const { nx, nz, dx, x0, z0, heights, mu } = t
   const n = nx * nz
@@ -85,17 +62,13 @@ function build(t: TerrainData) {
       const k = j * nx + i
       const x = x0 + i * dx, z = z0 + j * dx
       pos.set([x, heights[k], z], k * 3)
-      uv.set([x / 34, z / 34], k * 2)
-      // golden sand: broad irregular patches + faint wind streaks + lee-side shading (purely cosmetic, not periodic)
+      uv.set([x / 7, z / 7], k * 2)
+      // wind-streaked golden sand (purely cosmetic variation)
       const hL = heights[j * nx + Math.max(0, i - 1)], hR = heights[j * nx + Math.min(nx - 1, i + 1)]
       const lee = Math.max(-1, Math.min(1, (hR - hL) / (2 * dx) * 1.5))
-      const patch = fbm(x / 23, z / 31)
-      const streak = vnoise(x / 3.2 + 40, z / 17 - 9)
-      // steepness from central differences: steep faces get darker and warmer so the hill reads as a real climb
-      const hD = heights[Math.max(0, j - 1) * nx + i], hU = heights[Math.min(nz - 1, j + 1) * nx + i]
-      const steep = Math.min(1, Math.hypot((hR - hL) / (2 * dx), (hU - hD) / (2 * dx)) / 0.4)
-      const f = (0.5 + 0.3 * patch + 0.12 * streak - 0.26 * lee) * (1 - 0.34 * steep * steep)
-      sandCol.set([0.93 * f + 0.14, (0.64 * f + 0.1) * (1 - 0.1 * steep), (0.32 * f + 0.05) * (1 - 0.22 * steep)], k * 3)
+      const streak = Math.sin(x * 0.31 + z * 0.12) * Math.sin(z * 0.23 - x * 0.07) * 0.5 + 0.5
+      const f = 0.55 + 0.25 * streak - 0.22 * lee
+      sandCol.set([0.93 * f + 0.14, 0.64 * f + 0.1, 0.32 * f + 0.05], k * 3)
       tractionColor(mu[k], c)
       tracCol.set([c.r, c.g, c.b], k * 3)
     }
@@ -148,13 +121,13 @@ export default function Terrain() {
   colorAttr.array.set(showTraction ? built.trac : built.sand)
   colorAttr.needsUpdate = true
   return (
-    <mesh geometry={built.geometry} receiveShadow>
+    <mesh geometry={built.geometry} castShadow receiveShadow>
       <meshStandardMaterial
         vertexColors
         roughness={showTraction ? 0.95 : 0.92}
         metalness={0}
         bumpMap={showTraction ? null : bump}
-        bumpScale={showTraction ? 0 : 1.2}
+        bumpScale={showTraction ? 0 : 2.2}
       />
     </mesh>
   )

@@ -7,52 +7,43 @@ Coordinates (right-handed, Y up):  x = lateral,  z = climbing direction,  y = el
 """
 from __future__ import annotations
 
-import os
 import numpy as np
 
 X_MIN, X_MAX = -60.0, 60.0
-Z_MIN = -30.0
+Z_MIN, Z_MAX = -30.0, 260.0
 
-HEIGHT = float(os.environ.get('MOREEB_HEIGHT', '38'))     # total climb (m)
-ZA = 16.0                                                  # foot of the ramp (z)
-RAMP = float(os.environ.get('MOREEB_RAMP', '42'))          # horizontal length of the climb (m) -> sustained slope = atan(HEIGHT / RAMP)
-ZB = ZA + RAMP                                             # top edge of the ramp, where the flat summit plateau starts
-W = 3.0                                                    # rounding of the two corners (m)
-M = HEIGHT / RAMP                                          # slope (rise / run) along the whole climb
-BOWL = 0.0012          # gentle lateral bowl that funnels the truck back in
-N_WAVES = 18           # random wave components that give the surface its irregular, natural relief
-N_STEPS = 5            # soft shelves ("steps") on the climb, placed at random
-SUMMIT_Z = ZB + 10.0   # flag, on the flat plateau at the top
-Z_MAX = ZB + 45.0
-MU_SCALE = float(os.environ.get('MOREEB_MUS', '2.4'))   # tyre/sand grip multiplier (needed for very steep slopes)
+HEIGHT = 60.0          # nominal dune height (m)
+Z0, S = 105.0, 28.5    # logistic S-curve centre / scale -> steepest section ~28 deg
+BOWL = 0.0015          # gentle lateral bowl that funnels the truck back in
+SUMMIT_Z = 192.0
+
+_SG0 = 1.0 / (1.0 + np.exp(Z0 / S))
 
 
 class Terrain:
     def __init__(self, seed: int = 7):
         r = np.random.default_rng(seed)
-        # Irregular relief: many sinusoids with random directions, random phases and log-uniform wavelengths
-        # (7-70 m). With this many incommensurate components no regular row/column pattern survives, so the
-        # surface reads as natural rolling sand. Amplitude grows with wavelength (roughly 1/f noise).
-        lam = np.exp(r.uniform(np.log(7.0), np.log(70.0), N_WAVES))
-        ang = r.uniform(0.0, 2.0 * np.pi, N_WAVES)
+        # wind-shaped ridges: oblique sine waves
+        ang = np.deg2rad([28.0, -52.0, 71.0])
+        lam = np.array([24.0, 14.0, 8.5])
         k = 2 * np.pi / lam
         self.rk = np.stack([k * np.sin(ang), k * np.cos(ang)], axis=1)  # (kx, kz)
-        self.ra = 0.0048 * lam ** 0.85
-        self.rp = r.uniform(0, 2 * np.pi, N_WAVES)
-        # a few soft shelves at random heights up the hill, each with its own lean, drop and size
-        base = np.linspace(ZA + 8.0, ZB - 8.0, N_STEPS)
-        self.sz = base + r.uniform(-3.0, 3.0, N_STEPS)
-        self.sa = r.uniform(0.06, 0.14, N_STEPS)
-        self.sc = r.uniform(-0.55, 0.55, N_STEPS)
-        self.sw = 4.2
+        self.ra = np.array([0.6, 0.3, 0.12])
+        self.rp = r.uniform(0, 2 * np.pi, 3)
+        # smooth terrain steps (diagonal shelves)
+        self.sz = np.array([36.0, 68.0, 96.0, 124.0, 150.0, 172.0])
+        self.sa = np.array([0.30, 0.38, 0.40, 0.40, 0.34, 0.28])
+        self.sc = r.uniform(-0.35, 0.35, 6)
+        self.sw = 2.4
         # soft-sand patches (x, z, wx, wz)
         self.patch = np.stack([
-            r.uniform(-35, 35, 8), r.uniform(ZA + 4.0, ZB, 8),
+            r.uniform(-35, 35, 8), r.uniform(25, 185, 8),
             r.uniform(8, 14, 8), r.uniform(12, 22, 8)], axis=1)
+
     # ------------------------------------------------------- numba interface
     def numba_args(self):
         if getattr(self, "_nargs", None) is None:
-            tc = np.array([M, ZA, W, BOWL, ZB, self.sw])
+            tc = np.array([HEIGHT, Z0, S, BOWL, _SG0, self.sw])
             self._nargs = (tc, np.ascontiguousarray(self.rk), self.ra.copy(), self.rp.copy(),
                            self.sz.copy(), self.sa.copy(), self.sc.copy(), np.ascontiguousarray(self.patch))
         return self._nargs
@@ -71,12 +62,10 @@ class Terrain:
         """Return (h, dh/dx, dh/dz) for scalar or array inputs (analytic derivatives)."""
         x = np.asarray(x, dtype=np.float64)
         z = np.asarray(z, dtype=np.float64)
-        u1 = (z - ZA) / W
-        u2 = (z - ZB) / W
-        # constant-slope ramp between ZA and ZB with rounded corners, flat on both sides:
-        # h = M*W*(softplus(u1) - softplus(u2)),  dh/dz = M*(sigmoid(u1) - sigmoid(u2))
-        h = M * W * (np.logaddexp(0.0, u1) - np.logaddexp(0.0, u2)) + BOWL * x * x
-        dz = M * (1.0 / (1.0 + np.exp(-u1)) - 1.0 / (1.0 + np.exp(-u2)))
+        u = (z - Z0) / S
+        sg = 1.0 / (1.0 + np.exp(-u))
+        h = HEIGHT * (sg - _SG0) + BOWL * x * x
+        dz = HEIGHT / S * sg * (1.0 - sg)
         dx = 2.0 * BOWL * x
         xe, ze = x[..., None], z[..., None]
         ph = self.rk[:, 0] * xe + self.rk[:, 1] * ze + self.rp
@@ -105,14 +94,14 @@ class Terrain:
         """Tyre/sand friction coefficient mu in [0.22, 1.1]."""
         x = np.asarray(x, dtype=np.float64)
         z = np.asarray(z, dtype=np.float64)
-        mu = 0.66 + 0.08 * np.sin(0.11 * x + 0.045 * z + 1.0) * np.cos(0.07 * z - 0.05 * x)
+        mu = 0.62 + 0.10 * np.sin(0.11 * x + 0.045 * z + 1.0) * np.cos(0.07 * z - 0.05 * x)
         xc = 15.0 * np.sin(z / 36.0 + 0.6)                      # firm, winding hard-pack corridor
         mu = mu + 0.30 * np.exp(-((x - xc) / 7.0) ** 2)
         xe, ze = x[..., None], z[..., None]
         p = self.patch
-        mu = mu - 0.25 * np.exp(-(((xe - p[:, 0]) / p[:, 2]) ** 2 + ((ze - p[:, 1]) / p[:, 3]) ** 2)).sum(-1).clip(0, 1.2)
-        mu = mu + 0.02 * np.sin(0.9 * x + 0.4 * z)               # fine crust / ripple variation
-        return MU_SCALE * np.clip(mu, 0.22, 1.1)
+        mu = mu - 0.30 * np.exp(-(((xe - p[:, 0]) / p[:, 2]) ** 2 + ((ze - p[:, 1]) / p[:, 3]) ** 2)).sum(-1).clip(0, 1.2)
+        mu = mu + 0.04 * np.sin(0.9 * x + 0.4 * z)               # fine crust / ripple variation
+        return np.clip(mu, 0.22, 1.1)
 
     # -------------------------------------------------------------------- grid
     def grid(self, dx: float = 1.5) -> dict:
@@ -120,7 +109,7 @@ class Terrain:
         zs = np.arange(Z_MIN, Z_MAX + 1e-6, dx)
         X, Z = np.meshgrid(xs, zs)
         H = self.height(X, Z)
-        M = self.friction(X, Z) / MU_SCALE   # relative grip, so the traction overlay keeps its colour scale
+        M = self.friction(X, Z)
         return {
             "x0": float(xs[0]), "z0": float(zs[0]), "dx": dx, "nx": len(xs), "nz": len(zs),
             "heights": np.round(H, 3).ravel().tolist(),
