@@ -103,7 +103,7 @@ function Rig({ getState }: { getState: () => VehicleState | null }) {
       controls.current.update()
     }
     if (sun.current) {
-      sun.current.position.set(p.x + 90, p.y + 120, p.z - 60)
+      sun.current.position.set(p.x + 125, p.y + 58, p.z - 98)
       sun.current.target.position.copy(p)
       sun.current.target.updateMatrixWorld()
     }
@@ -114,16 +114,16 @@ function Rig({ getState }: { getState: () => VehicleState | null }) {
       {mode === 'orbit' && <OrbitControls ref={controls} makeDefault enableDamping maxDistance={500} minDistance={5} maxPolarAngle={Math.PI * 0.495} />}
       <directionalLight
         ref={sun}
-        intensity={3.2}
+        intensity={3.0}
         color="#ffe2b0"
         castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-70}
-        shadow-camera-right={70}
-        shadow-camera-top={70}
-        shadow-camera-bottom={-70}
+        shadow-mapSize={[2048, 2048]} shadow-radius={3}
+        shadow-camera-left={-90}
+        shadow-camera-right={90}
+        shadow-camera-top={90}
+        shadow-camera-bottom={-90}
         shadow-camera-near={1}
-        shadow-camera-far={400}
+        shadow-camera-far={500}
         shadow-bias={-0.0004}
         shadow-normalBias={0.6}
       />
@@ -139,8 +139,8 @@ export default function Scene({ getState }: { getState: () => VehicleState | nul
       <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(0.75, d - 0.25))} onIncline={() => setDpr((d) => Math.min(1.5, d + 0.25))} />
       <color attach="background" args={['#e9c99b']} />
       <fog attach="fog" args={['#eacb9d', 220, 2600]} />
-      <Sky distance={450000} sunPosition={[90, 120, -60]} turbidity={9} rayleigh={1.6} mieCoefficient={0.012} mieDirectionalG={0.85} />
-      <hemisphereLight args={['#bcd4ff', '#c98a45', 0.7]} />
+      <Sky distance={450000} sunPosition={[125, 58, -98]} turbidity={9} rayleigh={1.6} mieCoefficient={0.012} mieDirectionalG={0.85} />
+      <hemisphereLight args={['#bcd4ff', '#c98a45', 0.4]} />
       <Rig getState={getState} />
       <Ground />
       <Terrain />

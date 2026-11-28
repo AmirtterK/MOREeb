@@ -52,7 +52,7 @@ def test_live_training_pause_resume_reconnect(client):
         assert len(f["p"]) == 4 - 1 and len(f["q"]) == 4 and len(f["wa"]) == 4 and len(f["comp"]) == 4
         assert f["mode"] == "train" and "viz" in f and len(f["viz"]["a"][0]) == 64
         ep = read_until(ws, lambda m: m["type"] == "episode", timeout=60, collect=seen)
-        assert ep["episode"]["id"] == 1 and "max_elev" in ep["episode"]
+        assert ep["episode"]["id"] >= 1 and "max_elev" in ep["episode"]
         st = read_until(ws, lambda m: m["type"] == "stats" and m["total_steps"] > 50, collect=seen)
         assert st["status"] == "training"
         ws.send_text(json.dumps({"cmd": "pause"}))

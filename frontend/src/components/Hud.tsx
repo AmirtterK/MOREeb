@@ -23,7 +23,7 @@ export default function Hud() {
   const evalLabel = useApp((x) => x.evalLabel)
   const total = useApp((x) => x.terrain?.hmax ?? 0)
   const pct = s ? Math.min(100, (s.total_steps / Math.max(1, s.target_steps)) * 100) : 0
-  const solvedPct = s && s.success_rate != null ? Math.min(100, (s.success_rate / 0.8) * 100) : 0
+  const solvedPct = s && s.success_rate != null ? Math.min(100, (s.success_rate / 0.9) * 100) : 0
   const climb = s && total ? Math.min(100, Math.max(0, (s.elev / total) * 100)) : 0
 
   return (
@@ -39,7 +39,7 @@ export default function Hud() {
         <>
           <div className="mb-2">
             <div className="mb-0.5 flex justify-between text-[10px] text-zinc-100/55">
-              <span>Learning progress (success rate &rarr; 80% = solved)</span>
+              <span>Learning progress (success rate &rarr; 90% = solved)</span>
               <span className="tabular-nums">{s.success_rate == null ? '0' : (s.success_rate * 100).toFixed(0)}%{status === 'completed' && solvedPct >= 100 ? ' · solved' : ''}</span>
             </div>
             <div className="h-2 overflow-hidden rounded bg-white/10"><div className="h-full bg-amber-400 transition-[width] duration-500" style={{ width: `${solvedPct}%` }} /></div>

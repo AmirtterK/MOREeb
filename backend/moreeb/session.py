@@ -27,8 +27,8 @@ from .terrain import Terrain
 PATH_STRIDE = 6      # control steps between stored ghost-path points (3.3 Hz)
 REPLAY_STRIDE = 2    # control steps between stored replay frames (10 Hz)
 SPEEDS = (1, 2, 5, 10, 0)  # 0 == unthrottled ("max")
-SOLVE_RATE = 0.8      # training stops by itself once this fraction of the last SOLVE_WINDOW episodes reached the summit
-SOLVE_WINDOW = 30
+SOLVE_RATE = 0.9      # training stops by itself once this fraction of the last SOLVE_WINDOW episodes reached the summit
+SOLVE_WINDOW = 10
 
 
 class TrainingSession:
@@ -357,7 +357,7 @@ class TrainingSession:
         for m in self.feedback.analyze(ep, s):
             self.feed_log.append(m)
             self.emit({"type": "feedback", **m})
-        if self.status == "training" and len(self.recent) >= SOLVE_WINDOW and np.mean([e["success"] for e in self.recent]) >= SOLVE_RATE:
+        if self.status == "training" and len(self.recent) >= SOLVE_WINDOW and np.mean([e["success"] for e in list(self.recent)[-SOLVE_WINDOW:]]) >= SOLVE_RATE:
             self.solved = True
             self._set_status("completed")
             self._save_ckpt("solved", "solved")

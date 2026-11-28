@@ -5,6 +5,7 @@ matches the network that is really being trained.
 """
 from __future__ import annotations
 
+import os
 import numpy as np
 import torch
 import torch.nn as nn
@@ -27,11 +28,11 @@ class ActorCritic(nn.Module):
         self.actor_out = _init(nn.Linear(hidden[-1], act_dim), 0.01)
         self.critic_body = nn.ModuleList([_init(nn.Linear(a, b), np.sqrt(2)) for a, b in zip(dims[:-1], dims[1:])])
         self.critic_out = _init(nn.Linear(hidden[-1], 1), 1.0)
-        self.log_std = nn.Parameter(torch.full((act_dim,), float(log_std_init)))
+        self.log_std = nn.Parameter(torch.full((act_dim,), float(os.environ.get('MOREEB_LOG_STD', log_std_init))))
         # Initial prior (an initialisation choice, not scripted driving): start with the brake released and a
         # moderate throttle so episodes are not spent parked. Everything else is learned.
         with torch.no_grad():
-            self.actor_out.bias.copy_(torch.tensor([0.2, 0.0, -1.2][:act_dim]))
+            self.actor_out.bias.copy_(torch.tensor([float(os.environ.get('MOREEB_THR_BIAS', '0.5')), 0.0, -1.2][:act_dim]))
 
     # ------------------------------------------------------------------ forward
     def actor_forward(self, obs: torch.Tensor, acts: list | None = None) -> torch.Tensor:

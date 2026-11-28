@@ -24,11 +24,15 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--eval-every", type=int, default=10, help="updates between deterministic evaluations")
     ap.add_argument("--out", default="checkpoints_cli")
-    ap.add_argument("--n-steps", type=int, default=2048)
+    ap.add_argument("--n-steps", type=int, default=512)
+    ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--batch", type=int, default=256)
+    ap.add_argument("--epochs", type=int, default=8)
+    ap.add_argument("--warmup", type=int, default=0)
     args = ap.parse_args()
 
     torch.set_num_threads(2)
-    cfg = PPOConfig(seed=args.seed, n_steps=args.n_steps)
+    cfg = PPOConfig(seed=args.seed, n_steps=args.n_steps, lr=args.lr, batch_size=args.batch, n_epochs=args.epochs, value_warmup=args.warmup)
     env, eval_env = MoreebEnv(), MoreebEnv()
     ppo = PPO(OBS_DIM, cfg)
     out = Path(args.out)
@@ -38,6 +42,7 @@ def main():
     recent = deque(maxlen=30)
     t0 = time.time()
     best = -1e9
+    solved_at = 0
     while steps < args.steps:
         for _ in range(cfg.n_steps):
             o = ppo.act(obs, with_acts=False)
@@ -53,6 +58,10 @@ def main():
         m = ppo.update(obs, False)
         rr = np.mean([e["reward"] for e in recent]); me = np.mean([e["max_elev"] for e in recent])
         sr = np.mean([e["success"] for e in recent])
+        sr10 = np.mean([e["success"] for e in list(recent)[-10:]]) if len(recent) >= 10 else 0.0
+        if sr10 >= 0.9 and not solved_at:
+            solved_at = steps
+            print(f"*** SOLVED (>=90% of last 10 episodes) at {steps} steps", flush=True)
         print(f"upd {m['update']:3d} steps {steps:7d} eps {episodes:4d} | R {rr:7.1f} maxElev {me:5.1f} succ {sr:4.0%} | "
               f"actor {m['actor_loss']:+.3f} critic {m['critic_loss']:.3f} ent {m['entropy']:+.2f} kl {m['approx_kl']:.4f} "
               f"| {steps / (time.time() - t0):5.0f} sps", flush=True)

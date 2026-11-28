@@ -7,12 +7,13 @@ Coordinates (right-handed, Y up):  x = lateral,  z = climbing direction,  y = el
 """
 from __future__ import annotations
 
+import os
 import numpy as np
 
 X_MIN, X_MAX = -60.0, 60.0
 Z_MIN, Z_MAX = -30.0, 260.0
 
-HEIGHT = 52.0          # nominal dune height (m)
+HEIGHT = float(os.environ.get('MOREEB_HEIGHT', '38'))         # nominal dune height (m)
 Z0, S = 85.0, 30.0     # logistic S-curve centre / scale -> steepest section ~21 deg (28 deg originally, 22 later)
 BOWL = 0.0012          # gentle lateral bowl that funnels the truck back in
 N_WAVES = 18           # random wave components that give the surface its irregular, natural relief

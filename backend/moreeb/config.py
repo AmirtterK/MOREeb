@@ -77,20 +77,21 @@ class EnvConfig:
 
 @dataclass
 class PPOConfig:
-    lr: float = 3e-4
+    lr: float = 1e-3
     gamma: float = 0.99
     gae_lambda: float = 0.95
     clip: float = 0.2
     ent_coef: float = 0.003
     vf_coef: float = 0.5
-    n_steps: int = 2048
-    batch_size: int = 256
+    n_steps: int = 512
+    batch_size: int = 128
     n_epochs: int = 8
     max_grad_norm: float = 0.5
     target_kl: float = 0.05
     hidden: tuple = (64, 64)
     total_timesteps: int = 800_000
     seed: int = 0
+    value_warmup: int = 8        # first N updates train only the critic (the policy is frozen) so early advantages are not noise
 
 
 def to_dict(obj) -> dict:

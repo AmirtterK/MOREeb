@@ -91,8 +91,11 @@ function build(t: TerrainData) {
       const lee = Math.max(-1, Math.min(1, (hR - hL) / (2 * dx) * 1.5))
       const patch = fbm(x / 23, z / 31)
       const streak = vnoise(x / 3.2 + 40, z / 17 - 9)
-      const f = 0.5 + 0.3 * patch + 0.12 * streak - 0.2 * lee
-      sandCol.set([0.93 * f + 0.14, 0.64 * f + 0.1, 0.32 * f + 0.05], k * 3)
+      // steepness from central differences: steep faces get darker and warmer so the hill reads as a real climb
+      const hD = heights[Math.max(0, j - 1) * nx + i], hU = heights[Math.min(nz - 1, j + 1) * nx + i]
+      const steep = Math.min(1, Math.hypot((hR - hL) / (2 * dx), (hU - hD) / (2 * dx)) / 0.4)
+      const f = (0.5 + 0.3 * patch + 0.12 * streak - 0.26 * lee) * (1 - 0.34 * steep * steep)
+      sandCol.set([0.93 * f + 0.14, (0.64 * f + 0.1) * (1 - 0.1 * steep), (0.32 * f + 0.05) * (1 - 0.22 * steep)], k * 3)
       tractionColor(mu[k], c)
       tracCol.set([c.r, c.g, c.b], k * 3)
     }
@@ -151,7 +154,7 @@ export default function Terrain() {
         roughness={showTraction ? 0.95 : 0.92}
         metalness={0}
         bumpMap={showTraction ? null : bump}
-        bumpScale={showTraction ? 0 : 0.9}
+        bumpScale={showTraction ? 0 : 1.2}
       />
     </mesh>
   )
