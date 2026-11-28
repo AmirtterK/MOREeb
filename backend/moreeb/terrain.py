@@ -14,7 +14,8 @@ X_MIN, X_MAX = -60.0, 60.0
 Z_MIN, Z_MAX = -30.0, 260.0
 
 HEIGHT = float(os.environ.get('MOREEB_HEIGHT', '38'))         # nominal dune height (m)
-Z0, S = 85.0, 30.0     # logistic S-curve centre / scale -> steepest section ~21 deg (28 deg originally, 22 later)
+Z0 = 85.0
+S = float(os.environ.get('MOREEB_S', '22'))    # logistic S-curve scale: steepest section ~23 deg (was ~18 at 30)
 BOWL = 0.0012          # gentle lateral bowl that funnels the truck back in
 N_WAVES = 18           # random wave components that give the surface its irregular, natural relief
 N_STEPS = 5            # soft shelves ("steps") on the climb, placed at random
