@@ -1,6 +1,7 @@
 """Central, serialisable configuration for the whole project."""
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, asdict, fields
 
 
@@ -18,7 +19,7 @@ class VehicleConfig:
     susp_k: float = 30000.0
     susp_c: float = 4500.0
     bump_k: float = 250000.0
-    drive_torque: float = 2600.0     # Nm per wheel (4WD)
+    drive_torque: float = float(os.environ.get('MOREEB_TORQUE', '5000'))     # Nm per wheel (4WD)
     omega_free: float = 70.0         # rad/s where drive torque tapers to zero
     brake_torque: float = 3200.0
     max_steer: float = 0.5           # rad

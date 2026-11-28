@@ -6,6 +6,8 @@ import math
 import numpy as np
 from numba import njit
 
+from .terrain import MU_SCALE
+
 G = 9.81
 
 
@@ -42,7 +44,7 @@ def friction(x, z, patch):
         s += math.exp(-(((x - patch[i, 0]) / patch[i, 2]) ** 2 + ((z - patch[i, 1]) / patch[i, 3]) ** 2))
     mu -= 0.25 * min(max(s, 0.0), 1.2)
     mu += 0.02 * math.sin(0.9 * x + 0.4 * z)
-    return min(max(mu, 0.22), 1.1)
+    return MU_SCALE * min(max(mu, 0.22), 1.1)
 
 
 @njit(cache=True)

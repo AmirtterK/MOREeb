@@ -8,7 +8,7 @@ import time
 import numpy as np
 
 from moreeb.physics import Vehicle
-from moreeb.terrain import Terrain, SUMMIT_Z
+from moreeb.terrain import Terrain, SUMMIT_Z, MU_SCALE
 
 
 def drive(veh, seconds, throttle=0.0, steer=0.0, brake=0.0, hz=120):
@@ -26,7 +26,7 @@ def test_terrain_profile():
     assert slope_deg.max() > 22
     mu = t.friction(*np.meshgrid(np.linspace(-45, 45, 60), np.linspace(0, 200, 120)))
     print(f"mu range {mu.min():.2f}..{mu.max():.2f}")
-    assert mu.min() < 0.5 and mu.max() > 0.85
+    assert mu.min() / MU_SCALE < 0.5 and mu.max() / MU_SCALE > 0.85
 
 
 def test_analytic_gradient_matches_finite_difference():

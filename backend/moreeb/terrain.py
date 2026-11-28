@@ -15,11 +15,12 @@ Z_MIN, Z_MAX = -30.0, 260.0
 
 HEIGHT = float(os.environ.get('MOREEB_HEIGHT', '38'))         # nominal dune height (m)
 Z0 = 85.0
-S = float(os.environ.get('MOREEB_S', '22'))    # logistic S-curve scale: steepest section ~23 deg (was ~18 at 30)
+S = float(os.environ.get('MOREEB_S', '9.5'))    # logistic S-curve scale: steepest section ~45 deg (was ~18 at S=30)
 BOWL = 0.0012          # gentle lateral bowl that funnels the truck back in
 N_WAVES = 18           # random wave components that give the surface its irregular, natural relief
 N_STEPS = 5            # soft shelves ("steps") on the climb, placed at random
 SUMMIT_Z = 150.0
+MU_SCALE = float(os.environ.get('MOREEB_MUS', '1.7'))   # tyre/sand grip multiplier (needed for very steep slopes)
 
 _SG0 = 1.0 / (1.0 + np.exp(Z0 / S))
 
@@ -107,7 +108,7 @@ class Terrain:
         p = self.patch
         mu = mu - 0.25 * np.exp(-(((xe - p[:, 0]) / p[:, 2]) ** 2 + ((ze - p[:, 1]) / p[:, 3]) ** 2)).sum(-1).clip(0, 1.2)
         mu = mu + 0.02 * np.sin(0.9 * x + 0.4 * z)               # fine crust / ripple variation
-        return np.clip(mu, 0.22, 1.1)
+        return MU_SCALE * np.clip(mu, 0.22, 1.1)
 
     # -------------------------------------------------------------------- grid
     def grid(self, dx: float = 1.5) -> dict:
@@ -115,7 +116,7 @@ class Terrain:
         zs = np.arange(Z_MIN, Z_MAX + 1e-6, dx)
         X, Z = np.meshgrid(xs, zs)
         H = self.height(X, Z)
-        M = self.friction(X, Z)
+        M = self.friction(X, Z) / MU_SCALE   # relative grip, so the traction overlay keeps its colour scale
         return {
             "x0": float(xs[0]), "z0": float(zs[0]), "dx": dx, "nx": len(xs), "nz": len(zs),
             "heights": np.round(H, 3).ravel().tolist(),
