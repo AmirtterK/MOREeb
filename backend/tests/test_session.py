@@ -46,8 +46,11 @@ def test_live_training_pause_resume_reconnect(client):
         ws.send_text(json.dumps({"cmd": "set_speed", "speed": 0}))
         ws.send_text(json.dumps({"cmd": "start"}))
         f = read_until(ws, lambda m: m["type"] == "frame" and m["seq"] > 5, collect=seen)
-        assert len(f["p"]) == 4 - 1 and len(f["q"]) == 4 and len(f["wa"]) == 4 and len(f["comp"]) == 4
-        assert f["mode"] == "train" and "viz" in f and len(f["viz"]["a"][0]) == 64
+        assert len(f["p"]) == 3 and len(f["q"]) == 4 and len(f["wa"]) == 4 and len(f["comp"]) == 4
+        assert f["mode"] == "train"
+        # at max speed activations are only attached to every 8th decision, so wait for one that carries them
+        fv = read_until(ws, lambda m: m["type"] == "frame" and "viz" in m, collect=seen)
+        assert len(fv["viz"]["a"][0]) == 64
         ep = read_until(ws, lambda m: m["type"] == "episode", timeout=60, collect=seen)
         assert ep["episode"]["id"] == 1 and "max_elev" in ep["episode"]
         st = read_until(ws, lambda m: m["type"] == "stats" and m["total_steps"] > 50, collect=seen)

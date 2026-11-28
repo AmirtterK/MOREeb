@@ -128,3 +128,20 @@ npm run dev        # http://localhost:5173
 ```
 
 Headless training only: `cd backend` then `.venv\Scripts\python train.py --steps 600000`.
+
+---
+
+## Restore note (28/11/2026)
+
+The hill, physics and training settings were **restored to the original first build** (commit `02517f8`): 60 m dune,
+steepest section about 28 deg, summit flag at z = 192, 2600 Nm per-wheel drive torque, PPO defaults (lr 3e-4, 2048 steps).
+The later edits (lower/easier hills, 42-degree ramp, grip x2.4, torque 8000, smoother-playback and truck-easing changes)
+were not deleted. They are still in git history and under two tags:
+
+- `backup-head-40db008` - the last commit before the restore
+- `backup-uncommitted-edits` - the uncommitted 300 m hill attempt
+
+To look at or bring back a piece of them: `git diff 02517f8 backup-head-40db008 -- <file>` or
+`git checkout backup-head-40db008 -- <file>`. Checkpoints trained on the edited hill were moved to
+`backend/checkpoints_edited_hill_backup/` because they do not match the restored physics.
+
