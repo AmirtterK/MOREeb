@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useApp } from '../store'
 import type { TerrainData } from '../types'
@@ -24,29 +24,53 @@ export function tractionColor(mu: number, out: THREE.Color) {
   return out.setRGB(...stops[stops.length - 1][1])
 }
 
+/** World size (m) of one repeat of the ripple texture. */
+const TILE = 12
+
+/**
+ * Seamless wind-ripple height texture (aeolian sand): long crests that meander and fork, with a steep lee face and
+ * a gentle windward face, plus a faint large undulation. Every wave number is an integer so the tile repeats exactly.
+ * No per-pixel noise, so there is no "dotted" look.
+ */
 function sandTexture() {
-  const s = 512
+  const s = 1024
   const c = document.createElement('canvas')
   c.width = c.height = s
   const g = c.getContext('2d')!
-  g.fillStyle = '#808080'
-  g.fillRect(0, 0, s, s)
-  const img = g.getImageData(0, 0, s, s)
+  const img = g.createImageData(s, s)
+  const TAU = Math.PI * 2
   for (let y = 0; y < s; y++)
     for (let x = 0; x < s; x++) {
-      const u = x / s * Math.PI * 2, v = y / s * Math.PI * 2
-      const r = Math.sin(u * 6 + Math.sin(v * 3) * 1.8) * 0.5 + Math.sin(u * 13 + v * 2 + Math.sin(v * 5)) * 0.25
-      const n = (Math.random() - 0.5) * 0.35
-      const val = Math.max(0, Math.min(255, 128 + (r + n) * 90))
+      const u = (x / s) * TAU, v = (y / s) * TAU
+      const warp = 0.9 * Math.sin(u * 2 + Math.sin(v * 3) * 0.9) + 0.45 * Math.sin(u * 5 - v * 2 + 1.3)
+      const p1 = 3 * u + 14 * v + warp * 1.6
+      const r1 = Math.sin(p1) + 0.38 * Math.sin(2 * p1 + 0.9) // asymmetric crest
+      const p2 = -5 * u + 9 * v + warp * 2.2 + 2.0
+      const r2 = Math.sin(p2) + 0.3 * Math.sin(2 * p2 + 0.4)
+      const big = Math.sin(2 * u + 3 * v + warp)
+      const mod = 0.65 + 0.35 * Math.sin(u * 4 - v * 3 + 0.5) // crests fade in and out like real ripple fields
+      const val = 128 + 38 * r1 * mod + 22 * r2 * (1 - 0.5 * mod) + 16 * big + (Math.random() - 0.5) * 3
       const i = (y * s + x) * 4
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = val
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.max(0, Math.min(255, val))
       img.data[i + 3] = 255
     }
   g.putImageData(img, 0, 0)
   const t = new THREE.CanvasTexture(c)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.anisotropy = 8
+  t.anisotropy = 16
   return t
+}
+
+/** The physics friction field as a data texture, so the shader can "read" the ground exactly like the physics does. */
+function muTexture(t: TerrainData) {
+  const data = new Uint8Array(t.nx * t.nz)
+  for (let k = 0; k < data.length; k++) data[k] = Math.max(0, Math.min(255, Math.round((t.mu[k] / 1.2) * 255)))
+  const tex = new THREE.DataTexture(data, t.nx, t.nz, THREE.RedFormat, THREE.UnsignedByteType)
+  tex.magFilter = tex.minFilter = THREE.LinearFilter
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.generateMipmaps = false
+  tex.needsUpdate = true
+  return tex
 }
 
 /** How far the decorative dune flank extends past the playable area, and the desert-floor height it settles to. */
@@ -68,7 +92,7 @@ function outward(start: number, dir: 1 | -1, dx: number) {
 /**
  * ONE watertight mesh. The inner part reproduces the Python heightfield sample-for-sample (this is what the physics
  * drives on). Outside the playable rectangle the surface is purely decorative: it continues from the edge height and
- * flows down to the desert floor, so the dune no longer ends in a slab with a visible cut-off edge.
+ * flows down to the desert floor.
  */
 function build(t: TerrainData) {
   const { nx, nz, dx, x0, z0, heights, mu } = t
@@ -97,7 +121,7 @@ function build(t: TerrainData) {
       edgeMu[k] = mu[cj * nx + ci]
       inside[k] = d < 1e-6 ? 1 : 0
       pos.set([X, H[k], Z], k * 3)
-      uv.set([X / 7, Z / 7], k * 2)
+      uv.set([X / TILE, Z / TILE], k * 2)
     }
   const sand = new Float32Array(n * 3), trac = new Float32Array(n * 3)
   const c = new THREE.Color()
@@ -108,7 +132,7 @@ function build(t: TerrainData) {
       const iL = Math.max(0, i - 1), iR = Math.min(NX - 1, i + 1)
       const lee = Math.max(-1, Math.min(1, (H[j * NX + iR] - H[j * NX + iL]) / (xs[iR] - xs[iL]) * 1.5))
       const streak = Math.sin(X * 0.31 + Z * 0.12) * Math.sin(Z * 0.23 - X * 0.07) * 0.5 + 0.5
-      const f = 0.55 + 0.25 * streak - 0.22 * lee
+      const f = 0.58 + 0.18 * streak - 0.2 * lee
       sand.set([0.93 * f + 0.14, 0.64 * f + 0.1, 0.32 * f + 0.05], k * 3)
       tractionColor(edgeMu[k], c)
       const dim = inside[k] ? 1 : 0.3 // the overlay is only meaningful where the physics runs
@@ -135,17 +159,64 @@ export default function Terrain() {
   const showTraction = useApp((s) => s.showTraction)
   const built = useMemo(() => build(terrain), [terrain])
   const bump = useMemo(() => sandTexture(), [])
+  const muTex = useMemo(() => muTexture(terrain), [terrain])
+  const shaderRef = useRef<any>(null)
   const colorAttr = built.geometry.getAttribute('color') as THREE.BufferAttribute
   colorAttr.array.set(showTraction ? built.trac : built.sand)
   colorAttr.needsUpdate = true
+
+  useEffect(() => {
+    if (shaderRef.current) shaderRef.current.uniforms.uOn.value = showTraction ? 0 : 1
+  }, [showTraction])
+
+  /**
+   * "Ground reading" (cosmetic only): the fragment shader samples the same friction field the physics uses.
+   *   firm sand (high mu)  -> darker, warmer, compacted: smooth surface, slightly glossier
+   *   soft sand (low mu)   -> paler, loose: crisp, deep wind ripples
+   * so a viewer can see the drivable corridor and the soft traps directly on the dune.
+   */
+  const onBeforeCompile = useMemo(() => (shader: any) => {
+    shader.uniforms.uMu = { value: muTex }
+    shader.uniforms.uGrid = { value: new THREE.Vector4(terrain.x0, terrain.z0, terrain.dx, 0) }
+    shader.uniforms.uSize = { value: new THREE.Vector2(terrain.nx, terrain.nz) }
+    shader.uniforms.uOn = { value: useApp.getState().showTraction ? 0 : 1 }
+    shaderRef.current = shader
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vWPos;
+uniform sampler2D uMu; uniform vec4 uGrid; uniform vec2 uSize; uniform float uOn;
+float gBumpMod = 1.0; float gFirm = 0.0;`)
+      .replace('#include <bumpmap_pars_fragment>', THREE.ShaderChunk.bumpmap_pars_fragment.replace(/bumpScale \*/g, 'bumpScale * gBumpMod *'))
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec2 gq = ((vWPos.xz - uGrid.xy) / uGrid.z + 0.5) / uSize;
+  float mu = texture2D(uMu, clamp(gq, 0.0, 1.0)).r * 1.2;
+  vec2 dOut = max(max(uGrid.xy - vWPos.xz, vWPos.xz - (uGrid.xy + (uSize - 1.0) * uGrid.z)), vec2(0.0));
+  float fade = (1.0 - smoothstep(0.0, 70.0, length(dOut))) * uOn;
+  float firm = smoothstep(0.58, 0.95, mu) * fade;
+  float soft = (1.0 - smoothstep(0.28, 0.60, mu)) * fade;
+  float n1 = sin(vWPos.x * 0.21 + vWPos.z * 0.13) * sin(vWPos.z * 0.17 - vWPos.x * 0.09);
+  vec3 firmTint = vec3(0.70, 0.58, 0.46);
+  vec3 softTint = vec3(1.10, 1.08, 1.02);
+  diffuseColor.rgb *= mix(mix(vec3(1.0), softTint, soft), firmTint, firm);
+  gBumpMod = mix(1.0, 0.15, firm) * mix(1.0, 1.4, soft) * (0.88 + 0.12 * n1);
+  gFirm = firm;
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.78, gFirm);')
+  }, [muTex, terrain])
+
   return (
     <mesh geometry={built.geometry} castShadow receiveShadow>
       <meshStandardMaterial
         vertexColors
-        roughness={showTraction ? 0.95 : 0.92}
+        roughness={0.93}
         metalness={0}
-        bumpMap={showTraction ? null : bump}
-        bumpScale={showTraction ? 0 : 2.2}
+        bumpMap={bump}
+        bumpScale={showTraction ? 0 : 2.6}
+        onBeforeCompile={onBeforeCompile}
       />
     </mesh>
   )

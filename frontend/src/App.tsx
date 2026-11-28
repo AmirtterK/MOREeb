@@ -93,6 +93,9 @@ function ViewPanel() {
           <span className="inline-block h-2 w-4 align-middle" style={{ background: '#26d933' }} /> excellent
         </div>
       )}
+      <div className="text-[10px] leading-4 text-zinc-100/60">
+        Reading the ground: dark, smooth, compact sand is firm (grippy). Pale, deeply rippled sand is soft (wheels dig in). This look is drawn from the same friction map the physics uses.
+      </div>
       <div className="text-[10px] leading-4 text-zinc-100/50">
         Everything shown is streamed from the Python simulation and PPO trainer; the browser only renders. Press H to hide or show the panels.
       </div>
