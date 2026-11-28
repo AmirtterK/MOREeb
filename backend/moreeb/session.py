@@ -268,7 +268,13 @@ class TrainingSession:
             self.emit({"type": "error", "message": f"checkpoint '{name}' not found"})
             return
         ck = load_checkpoint(p)
-        self.ppo.load_state_dict(ck["state"])
+        try:
+            if ck["state"]["policy"]["actor_body.0.weight"].shape[1] != OBS_DIM:
+                raise RuntimeError("observation size mismatch")
+            self.ppo.load_state_dict(ck["state"])
+        except (RuntimeError, KeyError):
+            self.emit({"type": "error", "message": f"checkpoint '{name}' was trained with a different observation/network size and cannot be loaded. Retrain."})
+            return
         self._restart_episode()
         self.emit({"type": "notice", "message": f"Loaded checkpoint '{name}' ({ck['meta'].get('steps', '?')} steps)."})
 
@@ -382,7 +388,11 @@ class TrainingSession:
                 return
             ck = load_checkpoint(p)
             pol = ActorCritic(OBS_DIM, 3, tuple(self.ppo_cfg.hidden))
-            pol.load_state_dict(ck["state"]["policy"])
+            try:
+                pol.load_state_dict(ck["state"]["policy"])
+            except RuntimeError:
+                self.emit({"type": "error", "message": f"checkpoint '{which}' was trained with a different observation/network size and cannot be evaluated."})
+                return
             label = which
         pol.eval()
         self.status = "evaluating"

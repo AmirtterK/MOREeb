@@ -1,6 +1,6 @@
 """Gymnasium environment: an off-road truck tries to climb Moreeb Hill.
 
-Observation (33, normalised, clipped to [-5, 5])   see OBS_LABELS
+Observation (35, normalised, clipped to [-5, 5])   see OBS_LABELS
 Action      (3, continuous)                          throttle [0,1], steering [-1,1], brake [0,1]
 
 Reward (all weights live in RewardWeights and can be changed while training):
@@ -33,13 +33,14 @@ OBS_LABELS = (
     + [f"traction_mu_{w}" for w in Vehicle.WHEELS]
     + [f"sinkage_{w}" for w in Vehicle.WHEELS]
     + ["throttle", "steering", "brake"]
+    + ["stuck_timer", "time_elapsed"]
 )
 OBS_GROUPS = [
     ("Position", 0, 3), ("Velocity", 3, 8), ("Orientation", 8, 11), ("Terrain", 11, 14),
-    ("Wheel speed", 14, 18), ("Wheel slip", 18, 22), ("Traction μ", 22, 26), ("Sinkage", 26, 30), ("Controls", 30, 33),
+    ("Wheel speed", 14, 18), ("Wheel slip", 18, 22), ("Traction μ", 22, 26), ("Sinkage", 26, 30), ("Controls", 30, 33), ("Timers", 33, 35),
 ]
 OBS_DIM = len(OBS_LABELS)
-assert OBS_DIM == 33
+assert OBS_DIM == 35
 
 
 class MoreebEnv(gym.Env):
@@ -116,6 +117,9 @@ class MoreebEnv(gym.Env):
         o[30] = self.thr * 2.0 - 1.0
         o[31] = self.steer / v.P.max_steer
         o[32] = self.brk * 2.0 - 1.0
+        # the two episode clocks that end an episode, so the (otherwise hidden) deadlines are part of the state
+        o[33] = min(1.0, max(0.0, (self.t - self.t_improve) / self.cfg.stuck_time)) * 2.0 - 1.0
+        o[34] = min(1.0, max(0.0, self.t / self.cfg.max_time)) * 2.0 - 1.0
         return np.clip(o, -5.0, 5.0)
 
     # ------------------------------------------------------------------- gym API

@@ -80,12 +80,12 @@ class PPO(Algorithm):
     def store(self, obs, raw, logp, value, reward, done, truncated_bootstrap: float = 0.0):
         """`truncated_bootstrap` = V(final_obs) when the episode was cut by the time limit (not a true terminal)."""
         g = self.cfg.gamma
-        r = reward + g * truncated_bootstrap
         self._run_ret = self._run_ret * g + reward
         self.ret_rms.update(np.array([self._run_ret]))
         if done:
             self._run_ret = 0.0
-        scaled = float(np.clip(r / np.sqrt(self.ret_rms.var + 1e-8), -10.0, 10.0))
+        # The critic works in scaled-reward units, so its bootstrap value is added AFTER the reward is scaled.
+        scaled = float(np.clip(reward / np.sqrt(self.ret_rms.var + 1e-8), -10.0, 10.0)) + g * truncated_bootstrap
         b = self.buf
         b["obs"].append(np.asarray(obs, np.float32)); b["raw"].append(np.asarray(raw, np.float32))
         b["logp"].append(logp); b["val"].append(value); b["rew"].append(scaled)
@@ -98,8 +98,8 @@ class PPO(Algorithm):
         """Cut the current episode early (manual env reset): bootstrap from V(s) instead of treating it as terminal."""
         if not self.buf["obs"]:
             return
-        scale = np.sqrt(self.ret_rms.var + 1e-8)
-        self.buf["rew"][-1] += float(np.clip(self.cfg.gamma * bootstrap_value / scale, -10.0, 10.0))
+        # bootstrap_value is the critic's output, already in scaled-reward units (no further division)
+        self.buf["rew"][-1] += float(self.cfg.gamma * bootstrap_value)
         self.buf["done"][-1] = 1.0
         self._run_ret = 0.0
 

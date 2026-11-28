@@ -56,18 +56,21 @@ export default function NetworkViz() {
         ctx.fillStyle = '#e4e4e7'
         ctx.fillText(net.name, x0, 14)
         const L = net.sizes.length
-        const gap = L > 1 ? (span - colW * L - (ni === 0 ? 60 : 40)) / (L - 1) : 0
+        // reserve room for the output labels (box + name + value) and shrink the columns to fit, so the text never runs under the next network
+        const outW = ni === 0 ? 80 : 54
+        const cw = Math.max(14, Math.min(colW, (span - outW - L * 6) / L))
+        const gap = Math.max(6, (span - outW - L * cw) / L)
         net.sizes.forEach((n, li) => {
-          const x = x0 + li * (colW + Math.max(8, gap))
-          drawColumn(ctx, net.layers[li], n, x, top, hh, colW, li === 0 ? 3 : 1)
+          const x = x0 + li * (cw + gap)
+          drawColumn(ctx, net.layers[li], n, x, top, hh, cw, li === 0 ? 3 : 1)
           ctx.fillStyle = '#a1a1aa99'
           ctx.font = '9px ui-sans-serif'
-          ctx.fillText(li === 0 ? `obs ${n}` : `h${li} ${n}`, x, H - 3)
+          ctx.fillText(cw + gap < 38 ? `${n}` : li === 0 ? `obs ${n}` : `h${li} ${n}`, x, H - 3)
           ctx.font = '11px ui-sans-serif, system-ui'
         })
         if (ni === 0) {
           // actor output: the action means (before squashing)
-          const x = x0 + L * (colW + Math.max(8, gap))
+          const x = x0 + L * (cw + gap)
           const names = arch.actions
           const m = viz?.mean
           names.forEach((nm, i) => {
@@ -80,7 +83,7 @@ export default function NetworkViz() {
             ctx.fillText(m ? (m[i] ?? 0).toFixed(2) : '—', x + 26, y + 24)
           })
         } else {
-          const x = x0 + L * (colW + Math.max(8, gap))
+          const x = x0 + L * (cw + gap)
           ctx.fillStyle = '#e4e4e7'
           ctx.fillText('V(s)', x, top + 50)
           ctx.fillStyle = '#a1a1aa'

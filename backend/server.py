@@ -1,4 +1,4 @@
-"""MOREeb backend: REST (terrain etc.) + WebSocket live session.
+"""Moreeb backend: REST (terrain etc.) + WebSocket live session.
 
     uvicorn server:app --port 8000
 
@@ -123,7 +123,7 @@ async def lifespan(app: FastAPI):
     session.shutdown()
 
 
-app = FastAPI(title="MOREeb", lifespan=lifespan)
+app = FastAPI(title="Moreeb", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

@@ -1,4 +1,4 @@
-"""Vehicle wrapper around the Numba kernel (see kernel.py for the dynamics)."""
+﻿"""Vehicle wrapper around the Numba kernel (see kernel.py for the dynamics)."""
 from __future__ import annotations
 
 import math
@@ -61,7 +61,7 @@ class Vehicle:
             P.mass, P.wheel_radius, P.wheel_inertia, P.susp_len, P.susp_travel, P.susp_k, P.susp_c,
             P.bump_k, P.drive_torque, P.omega_free, P.brake_torque, P.roll_res, P.drag, P.ang_damp,
             P.slip_vmin, P.Bx, P.Cx, P.By, P.Cy, P.dig_rate, P.dig_threshold, P.sink_recover,
-            P.sink_recover_speed, P.sink_mu_loss])
+            P.sink_recover_speed, P.sink_mu_loss, P.grip])
 
     def reset(self, x: float, z: float, yaw: float = 0.0):
         n = self.t.normal(x, z)

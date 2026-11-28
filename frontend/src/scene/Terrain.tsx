@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+﻿import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useApp } from '../store'
 import type { TerrainData } from '../types'
@@ -25,13 +25,19 @@ export function tractionColor(mu: number, out: THREE.Color) {
 }
 
 /** World size (m) of one repeat of the ripple texture. */
-const TILE = 12
+export const TILE = 12
 
 /**
  * Seamless wind-ripple height texture (aeolian sand): long crests that meander and fork, with a steep lee face and
  * a gentle windward face, plus a faint large undulation. Every wave number is an integer so the tile repeats exactly.
  * No per-pixel noise, so there is no "dotted" look.
  */
+let _sandTex: THREE.CanvasTexture | null = null
+/** One shared texture instance, so the terrain and the surrounding hill have the identical sand. */
+export function getSandTexture() {
+  if (!_sandTex) _sandTex = sandTexture()
+  return _sandTex
+}
 function sandTexture() {
   const s = 1024
   const c = document.createElement('canvas')
@@ -158,7 +164,7 @@ export default function Terrain() {
   const terrain = useApp((s) => s.terrain)!
   const showTraction = useApp((s) => s.showTraction)
   const built = useMemo(() => build(terrain), [terrain])
-  const bump = useMemo(() => sandTexture(), [])
+  const bump = useMemo(() => getSandTexture(), [])
   const muTex = useMemo(() => muTexture(terrain), [terrain])
   const shaderRef = useRef<any>(null)
   const colorAttr = built.geometry.getAttribute('color') as THREE.BufferAttribute

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+﻿import { useCallback, useEffect, useState } from 'react'
 import Scene from './scene/Scene'
 import Controls from './components/Controls'
 import Hud from './components/Hud'
@@ -48,7 +48,7 @@ function TabBar<T extends string>({ items, value, onPick }: { items: { id: T; la
   )
 }
 
-function Toasts() {
+function Toasts({ mobile }: { mobile: boolean }) {
   const notice = useApp((s) => s.notice)
   const error = useApp((s) => s.error)
   const setData = useApp((s) => s.setData)
@@ -58,7 +58,7 @@ function Toasts() {
     return () => clearTimeout(id)
   }, [notice, setData])
   return (
-    <div className="pointer-events-none absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
+    <div className={`pointer-events-none absolute left-1/2 flex w-[92vw] max-w-md -translate-x-1/2 flex-col items-center gap-2 ${mobile ? "top-14" : "bottom-4"}`}>
       {notice && <div className="panel pointer-events-auto px-3 py-1.5 text-xs text-zinc-100">{notice}</div>}
       {error && (
         <div className="pointer-events-auto rounded-lg border border-red-400/50 bg-red-950/80 px-3 py-1.5 text-xs text-red-200">
@@ -104,6 +104,86 @@ function ViewPanel() {
   )
 }
 
+/** Phones and short landscape screens: the two floating docks would cover the whole scene, so use a bottom nav + sheet. */
+function useMobile() {
+  const q = '(max-width: 767px), (max-height: 500px) and (pointer: coarse)'
+  const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(q)
+    const on = () => setM(mq.matches)
+    mq.addEventListener('change', on)
+    on()
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return m
+}
+
+type SheetId = LeftTab | Tab
+const MOBILE_TABS: { id: SheetId; label: string }[] = [
+  { id: 'run', label: 'Run' },
+  { id: 'stats', label: 'Stats' },
+  { id: 'view', label: 'View' },
+  { id: 'charts', label: 'Charts' },
+  { id: 'network', label: 'Network' },
+  { id: 'episodes', label: 'Episodes' },
+  { id: 'eval', label: 'Tuning' },
+]
+const NAV_H = 52
+
+function MobileDock({ conn, status }: { conn: string; status: string }) {
+  const [open, setOpen] = useState<SheetId | null>(null)
+  const setData = useApp((s) => s.setData)
+  const pick = (id: SheetId) => {
+    if (open === id) return setOpen(null)
+    setOpen(id)
+    if (id === 'charts' || id === 'network' || id === 'episodes' || id === 'eval') setData({ tab: id })
+  }
+  const safeB = 'env(safe-area-inset-bottom, 0px)'
+  return (
+    <>
+      <div className="panel pointer-events-none absolute left-2 px-2.5 py-1 text-[11px]" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)' }}>
+        <span className="font-bold tracking-wide text-zinc-300">Moreeb</span>
+        <span className="ml-2 uppercase tracking-wide text-zinc-100/70">{conn === 'connected' ? status : conn}</span>
+      </div>
+
+      {open && (
+        <div
+          className="panel pointer-events-auto absolute inset-x-2 flex max-h-[55dvh] flex-col px-3 py-2.5 landscape:inset-x-auto landscape:right-2 landscape:top-2 landscape:max-h-none landscape:w-[min(58vw,430px)]"
+          style={{ bottom: `calc(${safeB} + ${NAV_H + 8}px)` }}
+        >
+          <div className="mb-1.5 flex items-center">
+            <span className="text-xs font-semibold uppercase tracking-wide text-zinc-200/80">{MOBILE_TABS.find((x) => x.id === open)?.label}</span>
+            <button onClick={() => setOpen(null)} className="ml-auto h-8 w-8 rounded text-sm text-zinc-100/70 active:bg-white/15" aria-label="Close panel">✕</button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5">
+            {open === 'run' && <Controls />}
+            {open === 'stats' && <Hud />}
+            {open === 'view' && <ViewPanel />}
+            {open === 'charts' && <Charts />}
+            {open === 'network' && <NetworkViz />}
+            {open === 'episodes' && <Episodes />}
+            {open === 'eval' && <Tuning />}
+          </div>
+        </div>
+      )}
+
+      <nav
+        className="panel pointer-events-auto absolute inset-x-2 flex gap-1 overflow-x-auto px-1.5 py-1"
+        style={{ bottom: `calc(${safeB} + 4px)`, height: NAV_H }}
+      >
+        {MOBILE_TABS.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => pick(t.id)}
+            className={`min-w-[64px] flex-1 shrink-0 rounded-md px-2 text-xs font-medium ${open === t.id ? 'bg-zinc-200 text-black' : 'bg-white/10 active:bg-white/25'}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+    </>
+  )
+}
 export default function App() {
   const terrain = useApp((s) => s.terrain)
   const loadError = useApp((s) => s.loadError)
@@ -111,6 +191,7 @@ export default function App() {
   const setData = useApp((s) => s.setData)
   const [leftTab, setLeftTab] = useState<LeftTab>('run')
   const [hidden, setHidden] = useState(false)
+  const mobile = useMobile()
 
   useEffect(() => {
     connect()
@@ -155,16 +236,16 @@ export default function App() {
         <div className="flex h-full items-center justify-center text-zinc-200/80">{loadError ?? 'Loading terrain from Python…'}</div>
       )}
 
-      {hidden ? (
+      {mobile ? <MobileDock conn={conn} status={status} /> : hidden ? (
         <button onClick={() => setHidden(false)} className="panel pointer-events-auto absolute left-4 top-4 px-3 py-1.5 text-xs text-zinc-200">
-          MOREeb · {conn === 'connected' ? status : conn} · show panels (H)
+          Moreeb · {conn === 'connected' ? status : conn} · show panels (H)
         </button>
       ) : (
         <>
           {/* left dock: one compact panel, tabbed */}
           <div className="panel pointer-events-auto absolute left-4 top-4 flex max-h-[calc(100%-2rem)] w-[270px] flex-col gap-2 px-3 py-2.5">
             <div className="flex items-baseline gap-2">
-              <span className="text-base font-bold tracking-wide text-zinc-300">MOREeb</span>
+              <span className="text-base font-bold tracking-wide text-zinc-300">Moreeb</span>
               <span className="text-[10px] uppercase tracking-wide text-zinc-100/70">{conn === 'connected' ? status : conn}</span>
               <button onClick={() => setHidden(true)} title="Hide panels (H)" className="ml-auto rounded px-1.5 text-xs text-zinc-100/60 hover:bg-white/15">✕</button>
             </div>
@@ -189,7 +270,7 @@ export default function App() {
         </>
       )}
 
-      <Toasts />
+      <Toasts mobile={mobile} />
     </div>
   )
 }

@@ -1,4 +1,4 @@
-"""Numba-compiled terrain queries + vehicle dynamics kernel (mirrors terrain.py exactly)."""
+﻿"""Numba-compiled terrain queries + vehicle dynamics kernel (mirrors terrain.py exactly)."""
 from __future__ import annotations
 
 import math
@@ -92,7 +92,7 @@ def sim(nsub, dt, thr, steer, brk, pos, quat, vel, angv, omega, wang, sink,
     mass = P[0]; Rw = P[1]; Iw = P[2]; Lsus = P[3]; trav = P[4]; ksp = P[5]; csp = P[6]
     kbump = P[7]; Tmax = P[8]; omf = P[9]; Tbmax = P[10]; crr = P[11]; drag = P[12]
     angd = P[13]; vmin = P[14]; Bx = P[15]; Cx = P[16]; By = P[17]; Cy = P[18]
-    dig_rate = P[19]; dig_thr = P[20]; srec = P[21]; srecv = P[22]; smu = P[23]
+    dig_rate = P[19]; dig_thr = P[20]; srec = P[21]; srecv = P[22]; smu = P[23]; grip = P[24]
     cs = math.cos(steer)
     sn = math.sin(steer)
     for _ in range(nsub):
@@ -132,7 +132,7 @@ def sim(nsub, dt, thr, steer, brk, pos, quat, vel, angv, omega, wang, sink,
             vx = _dot(vc, f)
             vy = _dot(vc, l)
             mu_t = friction(mx, mz, patch)
-            mu_e = mu_t * (1.0 - smu * sink[i])
+            mu_e = mu_t * grip * (1.0 - smu * sink[i])
             den = max(abs(vx), vmin)
             kappa = (omega[i] * Rw - vx) / den
             alpha = math.atan2(vy, max(abs(vx), 1.0))

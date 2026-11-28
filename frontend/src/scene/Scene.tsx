@@ -1,49 +1,14 @@
-import { Suspense, useMemo, useRef, useState } from 'react'
+﻿import { Suspense, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, PerformanceMonitor, Sky } from '@react-three/drei'
 import * as THREE from 'three'
 import { useApp } from '../store'
-import Terrain, { APRON, GROUND_Y } from './Terrain'
+import Terrain from './Terrain'
+import SurroundingHill from './SurroundingHill'
 import Truck from './Truck'
 import SandSpray from './SandSpray'
 import { Ghosts, Trail } from './Overlays'
 import type { VehicleState } from '../types'
-
-/** Decorative horizon dunes (NOT part of the physics terrain). Seeded so they never change between reloads. */
-function FarDunes() {
-  const dunes = useMemo(() => {
-    let s = 1234567
-    const rnd = () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296)
-    const out: { p: [number, number, number]; sc: [number, number, number]; ry: number }[] = []
-    for (let i = 0; i < 90; i++) {
-      const a = rnd() * Math.PI * 2
-      const d = 140 + rnd() * 1500
-      const x = Math.cos(a) * d * 1.2
-      const z = 110 + Math.sin(a) * d
-      const big = 60 + rnd() * 260
-      const sz = big * (0.5 + rnd() * 0.9)
-      // keep every dune completely outside the terrain mesh incl. its decorative flank (playable x in [-60,60], z in [-30,260], flank +260 m)
-      if (Math.abs(x) - big < 60 + APRON + 40 && z + sz > -30 - APRON - 40 && z - sz < 260 + APRON + 40) continue
-      const h = (10 + rnd() * 45) * (0.5 + d / 1500)
-      out.push({ p: [x, h * 0.25 + GROUND_Y + 0.5, z], sc: [big, h, sz], ry: 0 })
-    }
-    return out
-  }, [])
-  return (
-    <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, GROUND_Y - 0.15, 100]} receiveShadow>
-        <circleGeometry args={[4000, 48]} />
-        <meshStandardMaterial color="#c88f4d" roughness={1} />
-      </mesh>
-      {dunes.map((d, i) => (
-        <mesh key={i} position={d.p} scale={d.sc} rotation={[0, d.ry, 0]}>
-          <sphereGeometry args={[1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color={i % 3 === 0 ? '#d69a55' : '#c98a45'} roughness={1} />
-        </mesh>
-      ))}
-    </group>
-  )
-}
 
 function Markers() {
   const t = useApp((s) => s.terrain)!
@@ -163,7 +128,7 @@ export default function Scene({ getState }: { getState: () => VehicleState | nul
       <Sky distance={450000} sunPosition={[90, 120, -60]} turbidity={9} rayleigh={1.6} mieCoefficient={0.012} mieDirectionalG={0.85} />
       <hemisphereLight args={['#bcd4ff', '#c98a45', 0.7]} />
       <Rig getState={getState} />
-      <FarDunes />
+      <SurroundingHill />
       <Terrain />
       <Markers />
       <StartLine />

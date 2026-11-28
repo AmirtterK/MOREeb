@@ -1,5 +1,15 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 
 html, body, #root { height: 100%; margin: 0; }
-body { font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: #e4e4e7; overflow: hidden; }
+@supports (height: 100dvh) { html, body, #root { height: 100dvh; } } /* phones: exclude the collapsing browser toolbar */
+body { font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: #e4e4e7; overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+canvas { touch-action: none; display: block; }
 .panel { background: rgba(12, 12, 14, 0.80); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; }
+
+/* touch screens: bigger hit targets inside the panels */
+@media (pointer: coarse) {
+  .panel button { min-height: 36px; }
+  .panel input[type="checkbox"] { width: 20px; height: 20px; }
+  .panel input[type="range"] { min-height: 28px; }
+  .panel select, .panel input:not([type="checkbox"]):not([type="range"]) { min-height: 36px; font-size: 16px; } /* 16px stops iOS zooming on focus */
+}

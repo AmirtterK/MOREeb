@@ -1,4 +1,4 @@
-"""Central, serialisable configuration for the whole project."""
+﻿"""Central, serialisable configuration for the whole project."""
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict, fields
@@ -7,6 +7,8 @@ from dataclasses import dataclass, asdict, fields
 @dataclass
 class VehicleConfig:
     # --- Toyota Hilux single cab (2008) pickup: geometry taken from the 3D model in public/models/hilux.glb ---
+    # TUNED like a Moreeb competition car: more power + taller gearing, flotation tyres (grip x1.2) that resist digging in.
+    # Stock Hilux values: drive_torque 1275, omega_free 111, dig_rate 0.5, sink_recover 0.25, sink_mu_loss 0.6, grip 1.0.
     # (older geometries: monster truck: mass 2200, wheel_radius 0.58, wheel_x 1.15, axles +1.5/-1.45;
     #  Land Cruiser 79 stand-in: mass 2300, wheel_radius 0.389, wheel_x 0.76, axles +1.45/-1.73)
     mass: float = 1800.0             # kerb mass, kg (Hilux 4x4 single cab diesel ~1.7-1.9 t)
@@ -21,8 +23,8 @@ class VehicleConfig:
     susp_k: float = 23500.0
     susp_c: float = 3520.0
     bump_k: float = 196000.0
-    drive_torque: float = 1275.0     # Nm per wheel (4WD); same thrust-to-weight as before
-    omega_free: float = 111.0        # rad/s where drive torque tapers to zero
+    drive_torque: float = 1910.0     # Nm per wheel (4WD): tuned V8-class engine (stock Hilux was 1275)
+    omega_free: float = 139.0        # rad/s where drive torque tapers to zero (taller gearing, higher top speed; stock 111)
     brake_torque: float = 1570.0
     max_steer: float = 0.5           # rad
     steer_rate: float = 1.8          # rad/s
@@ -38,11 +40,12 @@ class VehicleConfig:
     By: float = 6.0
     Cy: float = 1.4
     # sinkage: spinning digs the tyre in and cuts traction
-    dig_rate: float = 0.5
+    dig_rate: float = 0.25
     dig_threshold: float = 1.5       # m/s of slip speed before digging starts
-    sink_recover: float = 0.25
+    sink_recover: float = 0.5
     sink_recover_speed: float = 0.06
-    sink_mu_loss: float = 0.6
+    sink_mu_loss: float = 0.3
+    grip: float = 1.2                # grip multiplier on the sand friction: paddle / flotation tyres at low pressure (stock 1.0)
 
 
 @dataclass
