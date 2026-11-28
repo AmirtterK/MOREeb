@@ -8,6 +8,7 @@ const UP = new THREE.Vector3(0, 1, 0)
 // scratch objects: nothing is allocated per frame, so the garbage collector never causes a hitch
 const _d = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3()
 const _hubIn = new THREE.Vector3(), _top = new THREE.Vector3()
+const _qt = new THREE.Quaternion(), _sq = new THREE.Quaternion() // target / eased body attitude
 
 function Bar({ innerRef, r = 0.04, color = '#111' }: { innerRef: React.Ref<THREE.Mesh>; r?: number; color?: string }) {
   return (
@@ -74,6 +75,8 @@ export default function Truck({ getState, cfg }: { getState: () => VehicleState 
   const arms = Array.from({ length: 16 }, () => useRef<THREE.Mesh>(null)) // 4 per wheel: upper, lower, shock, tie
   const R = cfg.wheel_radius
   const W = 0.55
+  // per-frame low-pass state (same idea as the folio car: ease pitch/roll and the suspension spring every render frame)
+  const att = useRef({ init: false, comp: [0, 0, 0, 0], px: 0, py: 0, pz: 0 })
   const mounts = useMemo(() => {
     const x = cfg.wheel_x
     return [
@@ -82,13 +85,26 @@ export default function Truck({ getState, cfg }: { getState: () => VehicleState 
     ]
   }, [cfg])
 
-  useFrame(() => {
+  useFrame((_, dt) => {
     const s = getState()
     if (!s || !root.current) return
     root.current.position.set(s.p[0], s.p[1], s.p[2])
-    root.current.quaternion.set(s.q[1], s.q[2], s.q[3], s.q[0])
+    const A = att.current
+    const jump = !A.init || Math.hypot(s.p[0] - A.px, s.p[1] - A.py, s.p[2] - A.pz) > 6 // new episode / replay seek: snap, don't glide
+    _qt.set(s.q[1], s.q[2], s.q[3], s.q[0])
+    if (jump) {
+      _sq.copy(_qt)
+      for (let i = 0; i < 4; i++) A.comp[i] = s.comp[i]
+      A.init = true
+    } else {
+      _sq.slerp(_qt, 1 - Math.exp(-Math.min(dt, 0.05) * 16))
+    }
+    A.px = s.p[0]; A.py = s.p[1]; A.pz = s.p[2]
+    root.current.quaternion.copy(_sq)
+    const kc = 1 - Math.exp(-Math.min(dt, 0.05) * 22)
+    for (let i = 0; i < 4; i++) A.comp[i] += (s.comp[i] - A.comp[i]) * kc
     for (let i = 0; i < 4; i++) {
-      const hubY = -(cfg.susp_len - s.comp[i] - R)
+      const hubY = -(cfg.susp_len - A.comp[i] - R)
       const m = mounts[i]
       const side = Math.sign(m.x)
       const g = wheels[i].current
