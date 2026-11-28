@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import NetworkGraph, { markReference, type NetKey } from './NetworkGraph'
 import { live } from '../live'
 import { useApp } from '../store'
 
@@ -22,6 +23,8 @@ export default function NetworkViz() {
   const cfg = useApp((s) => s.config)
   const status = useApp((s) => s.status)
   const ref = useRef<HTMLCanvasElement>(null)
+  const [mode, setMode] = useState<'live' | 'learn' | 'compact'>('live')
+  const [netSel, setNetSel] = useState<NetKey>('actor')
 
   useEffect(() => {
     let raf = 0
@@ -99,7 +102,22 @@ export default function NetworkViz() {
   const a = cfg.arch
   return (
     <div className="flex flex-col gap-2 pb-2">
-      <canvas ref={ref} className="h-[330px] w-full rounded-lg bg-black/30" />
+      <div className="flex flex-wrap items-center gap-1 text-[11px]">
+        {([['live', 'Live graph'], ['learn', 'Learning'], ['compact', 'Compact']] as const).map(([id, lab]) => (
+          <button key={id} onClick={() => setMode(id)} className={`rounded px-2 py-1 ${mode === id ? 'bg-white/20 text-white' : 'bg-white/5 text-zinc-300 hover:bg-white/10'}`}>{lab}</button>
+        ))}
+        {mode !== 'compact' && (
+          <span className="ml-2 flex items-center gap-1">
+            {(['actor', 'critic'] as const).map((k) => (
+              <button key={k} onClick={() => setNetSel(k)} className={`rounded px-2 py-1 ${netSel === k ? 'bg-white/20 text-white' : 'bg-white/5 text-zinc-300 hover:bg-white/10'}`}>{k === 'actor' ? 'Actor' : 'Critic'}</button>
+            ))}
+          </span>
+        )}
+        {mode === 'learn' && (
+          <button onClick={() => markReference()} className="ml-auto rounded bg-white/5 px-2 py-1 text-zinc-300 hover:bg-white/10" title="Use the current weights as the starting point for the comparison">Compare from now</button>
+        )}
+      </div>
+      {mode === 'compact' ? <canvas ref={ref} className="h-[330px] w-full rounded-lg bg-black/30" /> : <NetworkGraph net={netSel} view={mode} />}
       <div className="px-1 text-[11px] leading-5 text-zinc-100/70">
         Live activations of the networks the truck is being driven by, sampled from the Python policy at each streamed frame
         ({status === 'training' || status === 'evaluating' ? 'updating now' : 'last frame shown'}).

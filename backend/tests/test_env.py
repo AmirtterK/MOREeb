@@ -123,3 +123,13 @@ def test_env_throughput():
     sps = n / 2.0
     print(f"{sps:.0f} env steps/s ({sps / env.cfg.control_hz:.0f}x realtime)")
     assert sps > 500
+
+def test_corridor_input_points_at_green_line():
+    import math
+    env = make()
+    env.reset(seed=0, options={"randomize": False})
+    xc = 15.0 * math.sin(env.veh.p[2] / 36.0 + 0.6)
+    o = env._obs()
+    assert abs(o[35] - (xc - env.veh.p[0]) / 15.0) < 1e-5
+    env.veh.p[0] = xc  # on the line: no sideways offset to it
+    assert abs(env._obs()[35]) < 1e-5

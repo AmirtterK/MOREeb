@@ -61,6 +61,7 @@ export default function Hud() {
             <Row k="Recent max elev" v={f(s.recent_max_elev, 1, ' m')} />
             <Row k="Success (30 eps)" v={s.success_rate == null ? '—' : `${(s.success_rate * 100).toFixed(0)}%`} />
             <Row k="Best elevation" v={f(s.best_elev, 1, ' m')} />
+            <Row k="Best summit time" v={s.best_time == null ? '\u2014' : f(s.best_time, 1, ' s')} />
             <Row k="Env steps/s" v={f(s.env_steps_per_sec, 0)} />
             <Row k="Realtime x" v={f(s.sim_realtime, 1)} />
           </div>

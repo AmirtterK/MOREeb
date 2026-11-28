@@ -40,7 +40,7 @@ export interface Stats {
   train_seconds: number; env_steps_per_sec: number; sim_speed: number; sim_realtime: number; eps_per_min: number
   episode: number; ep_reward: number; ep_steps: number; ep_time: number
   elev: number; max_elev_now: number; dist: number; speed: number; slip: number
-  best_reward: number | null; best_elev: number
+  best_reward: number | null; best_elev: number; best_time: number | null
   recent_reward: number | null; recent_max_elev: number | null; success_rate: number | null; recent_n: number
   policy_std: number[] | null
 }

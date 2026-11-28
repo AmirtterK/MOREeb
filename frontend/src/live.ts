@@ -15,6 +15,8 @@ export const live = {
   latest: null as Frame | null,
   /** Last frame that carried network activations (they are skipped on some frames at max sim speed). */
   viz: null as Viz | null,
+  /** Latest network weights snapshot sent by the backend (Network tab). */
+  weights: null as any,
   trail: [] as number[],
   trailEp: 0,
   slip: [] as { t: number; s: number; thr: number }[],

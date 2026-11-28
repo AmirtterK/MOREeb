@@ -105,7 +105,7 @@ Dashboard (all data from the Python session over `/ws`):
   reward-weight sliders.
 
 Verified so far: `tsc` clean, `vite build` succeeds, and a Python WebSocket client through the Vite proxy received `hello`
-(arch 35→64→64→3, actions throttle/steering/brake), then frames, stats, episodes, updates and feedback while training at max speed
+(arch 37→64→64→3, actions throttle/steering/brake), then frames, stats, episodes, updates and feedback while training at max speed
 (~1,000-1,500 env steps/s).
 
 **Not verified (I was told not to take screenshots):** how any of it looks or behaves in a real browser. Things most likely to

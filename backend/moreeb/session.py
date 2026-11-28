@@ -68,6 +68,7 @@ class TrainingSession:
         self.replays: dict[int, np.ndarray] = {}
         self.best_reward = -1e9
         self.best_elev = 0.0
+        self.best_time = None  # fastest summit time this run (s)
         self.best_recent = -1e9
         self.recent = deque(maxlen=30)
         self.cur_path: list = []
@@ -127,7 +128,7 @@ class TrainingSession:
             "episode": self.cur_ep_id, "ep_reward": i.get("ep_reward", 0.0), "ep_steps": i.get("steps", 0),
             "ep_time": i.get("t", 0.0), "elev": i.get("elev", 0.0), "max_elev_now": i.get("max_elev", 0.0),
             "dist": i.get("dist_summit", 0.0), "speed": i.get("speed", 0.0), "slip": i.get("slip", 0.0),
-            "best_reward": None if self.best_reward < -1e8 else self.best_reward, "best_elev": self.best_elev,
+            "best_reward": None if self.best_reward < -1e8 else self.best_reward, "best_elev": self.best_elev, "best_time": self.best_time,
             "recent_reward": float(np.mean([e["reward"] for e in rec])) if rec else None,
             "recent_max_elev": float(np.mean([e["max_elev"] for e in rec])) if rec else None,
             "success_rate": float(np.mean([e["success"] for e in rec])) if rec else None,
@@ -137,6 +138,16 @@ class TrainingSession:
 
     def get_paths(self, ids: list[int]) -> dict:
         return {"type": "paths", "paths": {str(i): np.round(self.paths[i], 1).tolist() for i in ids if i in self.paths}}
+
+    def get_weights(self) -> dict:
+        """Snapshot of every weight matrix (rounded) for the Network tab's node graph and learning view."""
+        pol = self.ppo.policy
+
+        def mats(body, out):
+            return [np.round(l.weight.detach().cpu().numpy(), 4).tolist() for l in [*body, out]]
+
+        return {"type": "weights", "updates": self.updates, "total_steps": self.total_steps,
+                "actor": mats(pol.actor_body, pol.actor_out), "critic": mats(pol.critic_body, pol.critic_out)}
 
     def get_replay(self, ep: int) -> dict:
         r = self.replays.get(ep)
@@ -253,6 +264,8 @@ class TrainingSession:
             self.emit(self.get_replay(int(m.get("episode", 0))))
         elif c == "list_checkpoints":
             self.emit({"type": "checkpoints", "checkpoints": self.checkpoints()})
+        elif c == "get_weights":
+            self.emit(self.get_weights())
 
     def _restart_episode(self):
         if self.ppo.buf["obs"]:
@@ -342,6 +355,8 @@ class TrainingSession:
         self.cur_ep_id = ep + 1
         self.best_reward = max(self.best_reward, s["reward"])
         self.best_elev = max(self.best_elev, s["max_elev"])
+        if s["success"]:
+            self.best_time = s["time"] if self.best_time is None else min(self.best_time, s["time"])
         if ep % 100 == 0:
             self._prune_replays()
         self.emit({"type": "episode", "episode": rec})
@@ -422,7 +437,7 @@ class TrainingSession:
                     aborted["v"] = True
                     self.cmds.put(m)
                     return True
-                if m.get("cmd") in ("set_speed", "set_hparams", "set_reward", "get_paths", "get_replay", "list_checkpoints"):
+                if m.get("cmd") in ("set_speed", "set_hparams", "set_reward", "get_paths", "get_replay", "list_checkpoints", "get_weights"):
                     self._handle(m)
 
         res = run_eval(pol, self.eval_env, max(1, min(n, 20)), on_step, should_abort)

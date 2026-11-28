@@ -34,9 +34,9 @@ def height_grad(x, z, tc, rk, ra, rp, sz, sa, sc):
 
 @njit(cache=True)
 def friction(x, z, patch):
-    mu = 0.62 + 0.10 * math.sin(0.11 * x + 0.045 * z + 1.0) * math.cos(0.07 * z - 0.05 * x)
+    mu = 0.52 + 0.10 * math.sin(0.11 * x + 0.045 * z + 1.0) * math.cos(0.07 * z - 0.05 * x)  # 0.52 = terrain.BASE_MU
     xc = 15.0 * math.sin(z / 36.0 + 0.6)
-    mu += 0.30 * math.exp(-((x - xc) / 7.0) ** 2)
+    mu += 0.32 * math.exp(-((x - xc) / 7.0) ** 2)  # 0.32 = terrain.CORRIDOR_MU
     s = 0.0
     for i in range(patch.shape[0]):
         s += math.exp(-(((x - patch[i, 0]) / patch[i, 2]) ** 2 + ((z - patch[i, 1]) / patch[i, 3]) ** 2))

@@ -1,6 +1,6 @@
 """Gymnasium environment: an off-road truck tries to climb Moreeb Hill.
 
-Observation (35, normalised, clipped to [-5, 5])   see OBS_LABELS
+Observation (37, normalised, clipped to [-5, 5])   see OBS_LABELS
 Action      (3, continuous)                          throttle [0,1], steering [-1,1], brake [0,1]
 
 Reward (all weights live in RewardWeights and can be changed while training):
@@ -23,7 +23,7 @@ from gymnasium import spaces
 
 from .config import EnvConfig, RewardWeights, VehicleConfig
 from .physics import Vehicle
-from .terrain import Terrain, SUMMIT_Z
+from .terrain import Terrain, SUMMIT_Z, corridor_x
 
 OBS_LABELS = (
     ["pos_x", "pos_y", "pos_z", "vel_x", "vel_y(vertical)", "vel_z", "v_forward", "v_lateral",
@@ -34,13 +34,14 @@ OBS_LABELS = (
     + [f"sinkage_{w}" for w in Vehicle.WHEELS]
     + ["throttle", "steering", "brake"]
     + ["stuck_timer", "time_elapsed"]
+    + ["corridor_dx", "corridor_dx_ahead"]
 )
 OBS_GROUPS = [
     ("Position", 0, 3), ("Velocity", 3, 8), ("Orientation", 8, 11), ("Terrain", 11, 14),
-    ("Wheel speed", 14, 18), ("Wheel slip", 18, 22), ("Traction μ", 22, 26), ("Sinkage", 26, 30), ("Controls", 30, 33), ("Timers", 33, 35),
+    ("Wheel speed", 14, 18), ("Wheel slip", 18, 22), ("Traction μ", 22, 26), ("Sinkage", 26, 30), ("Controls", 30, 33), ("Timers", 33, 35), ("Corridor", 35, 37),
 ]
 OBS_DIM = len(OBS_LABELS)
-assert OBS_DIM == 35
+assert OBS_DIM == 37
 
 
 class MoreebEnv(gym.Env):
@@ -120,6 +121,9 @@ class MoreebEnv(gym.Env):
         # the two episode clocks that end an episode, so the (otherwise hidden) deadlines are part of the state
         o[33] = min(1.0, max(0.0, (self.t - self.t_improve) / self.cfg.stuck_time)) * 2.0 - 1.0
         o[34] = min(1.0, max(0.0, self.t / self.cfg.max_time)) * 2.0 - 1.0
+        # where the firm green line is: sideways distance to it right here and 15 m further up (+ = it is to the +x side)
+        o[35] = (float(corridor_x(p[2])) - p[0]) / 15.0
+        o[36] = (float(corridor_x(p[2] + 15.0)) - p[0]) / 15.0
         return np.clip(o, -5.0, 5.0)
 
     # ------------------------------------------------------------------- gym API
@@ -195,7 +199,8 @@ class MoreebEnv(gym.Env):
         r_term = 0.0
         if p[2] >= c.summit_z:
             terminated, reason = True, "success"
-            r_term = rw.success + rw.time_bonus * max(0.0, 1.0 - self.t / c.max_time)
+            frac = (c.slow_time - self.t) / max(1e-6, c.slow_time - c.target_time)  # 1 at target_time, 0 at slow_time
+            r_term = rw.success + rw.time_bonus * min(1.0, max(0.0, frac))
         elif up[1] < c.flip_up:
             terminated, reason, r_term = True, "flipped", -rw.flip
         elif abs(p[0]) > c.x_limit or p[2] < c.z_back_limit:

@@ -55,12 +55,12 @@ class RewardWeights:
     momentum: float = 0.02      # forward speed bonus, only paid on frontier steps
     wheelspin: float = 0.05     # penalty on excess slip
     backslide: float = 0.02     # penalty on backwards speed
-    time: float = 0.005         # per-step cost
+    time: float = 0.01          # per-step cost
     stuck: float = 5.0
     flip: float = 10.0
     out_of_bounds: float = 5.0
     success: float = 100.0
-    time_bonus: float = 20.0
+    time_bonus: float = 60.0    # extra reward for a fast summit: full at EnvConfig.target_time, zero at slow_time
 
 
 @dataclass
@@ -68,6 +68,8 @@ class EnvConfig:
     control_hz: int = 20
     physics_hz: int = 120
     max_time: float = 50.0
+    target_time: float = 14.0      # summit time that earns the full time bonus (a record-class run)
+    slow_time: float = 40.0        # summit time that earns none of it
     stuck_time: float = 8.0        # s without a new best elevation
     stuck_margin: float = 0.3      # m
     x_limit: float = 45.0

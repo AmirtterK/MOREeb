@@ -17,6 +17,16 @@ Z0, S = 105.0, 28.5    # logistic S-curve centre / scale -> steepest section ~28
 BOWL = 0.0015          # gentle lateral bowl that funnels the truck back in
 SUMMIT_Z = 192.0
 
+# Friction design: plain sand is deliberately marginal on the steep stretch, the firm corridor (the "green" line) is the fast way up.
+# kernel.py mirrors these two numbers as literals (numba) - change both files together.
+BASE_MU = 0.52
+CORRIDOR_MU = 0.32
+
+
+def corridor_x(z):
+    """Centre line of the firm corridor (the green line) at distance z. kernel.py mirrors this formula."""
+    return 15.0 * np.sin(np.asarray(z, dtype=np.float64) / 36.0 + 0.6)
+
 _SG0 = 1.0 / (1.0 + np.exp(Z0 / S))
 
 
@@ -94,9 +104,9 @@ class Terrain:
         """Tyre/sand friction coefficient mu in [0.22, 1.1]."""
         x = np.asarray(x, dtype=np.float64)
         z = np.asarray(z, dtype=np.float64)
-        mu = 0.62 + 0.10 * np.sin(0.11 * x + 0.045 * z + 1.0) * np.cos(0.07 * z - 0.05 * x)
+        mu = BASE_MU + 0.10 * np.sin(0.11 * x + 0.045 * z + 1.0) * np.cos(0.07 * z - 0.05 * x)
         xc = 15.0 * np.sin(z / 36.0 + 0.6)                      # firm, winding hard-pack corridor
-        mu = mu + 0.30 * np.exp(-((x - xc) / 7.0) ** 2)
+        mu = mu + CORRIDOR_MU * np.exp(-((x - xc) / 7.0) ** 2)
         xe, ze = x[..., None], z[..., None]
         p = self.patch
         mu = mu - 0.30 * np.exp(-(((xe - p[:, 0]) / p[:, 2]) ** 2 + ((ze - p[:, 1]) / p[:, 3]) ** 2)).sum(-1).clip(0, 1.2)

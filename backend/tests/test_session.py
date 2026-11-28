@@ -35,7 +35,7 @@ def test_hello_and_rest(client):
     with client.websocket_connect("/ws") as ws:
         h = json.loads(ws.receive_text())
         assert h["type"] == "hello" and h["status"] == "idle"
-        assert h["config"]["arch"]["actor"] == [35, 64, 64, 3] and h["config"]["algorithm"] == "PPO"
+        assert h["config"]["arch"]["actor"] == [37, 64, 64, 3] and h["config"]["algorithm"] == "PPO"
         assert any(c["name"] == "untrained" for c in h["checkpoints"])
 
 
