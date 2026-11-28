@@ -145,3 +145,11 @@ To look at or bring back a piece of them: `git diff 02517f8 backup-head-40db008 
 `git checkout backup-head-40db008 -- <file>`. Checkpoints trained on the edited hill were moved to
 `backend/checkpoints_edited_hill_backup/` because they do not match the restored physics.
 
+## Visual fix: terrain edge / floating shadow (28/11/2026)
+
+The playable hill used to end in a flat rectangular slab with dark side walls ("skirts") sitting in a smooth orange
+desert. That showed up as a dark jagged line along the dune edge and a stray dark shadow blob on the slope.
+`frontend/src/scene/Terrain.tsx` now builds **one continuous mesh**: the inner part is still the exact Python heightfield
+(sample for sample, so physics and visuals match), and outside the playable rectangle a purely decorative 260 m flank
+flows down to the desert floor. The decorative flank, far dunes and desert floor are not part of the physics.
+

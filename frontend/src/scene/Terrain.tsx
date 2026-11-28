@@ -49,67 +49,85 @@ function sandTexture() {
   return t
 }
 
+/** How far the decorative dune flank extends past the playable area, and the desert-floor height it settles to. */
+export const APRON = 260
+export const GROUND_Y = -12.5
+
+/** Axis values going outward from `start`: steps grow geometrically so the far flank needs few vertices. */
+function outward(start: number, dir: 1 | -1, dx: number) {
+  const out: number[] = []
+  let s = dx, d = 0
+  while (d < APRON - 1e-6) {
+    s = Math.min(s * 1.25, 45)
+    d = Math.min(APRON, d + s)
+    out.push(start + dir * d)
+  }
+  return out
+}
+
+/**
+ * ONE watertight mesh. The inner part reproduces the Python heightfield sample-for-sample (this is what the physics
+ * drives on). Outside the playable rectangle the surface is purely decorative: it continues from the edge height and
+ * flows down to the desert floor, so the dune no longer ends in a slab with a visible cut-off edge.
+ */
 function build(t: TerrainData) {
   const { nx, nz, dx, x0, z0, heights, mu } = t
-  const n = nx * nz
-  const pos = new Float32Array(n * 3)
-  const uv = new Float32Array(n * 2)
-  const sandCol = new Float32Array(n * 3)
-  const tracCol = new Float32Array(n * 3)
+  const xL = x0 + (nx - 1) * dx, zL = z0 + (nz - 1) * dx
+  const ox0 = outward(x0, -1, dx).reverse(), ox1 = outward(xL, 1, dx)
+  const oz0 = outward(z0, -1, dx).reverse(), oz1 = outward(zL, 1, dx)
+  const xs = [...ox0, ...Array.from({ length: nx }, (_, i) => x0 + i * dx), ...ox1]
+  const zs = [...oz0, ...Array.from({ length: nz }, (_, j) => z0 + j * dx), ...oz1]
+  const NX = xs.length, NZ = zs.length
+  const n = NX * NZ
+  const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2)
+  const H = new Float32Array(n)
+  const edgeMu = new Float32Array(n)
+  const inside = new Uint8Array(n)
+  for (let j = 0; j < NZ; j++)
+    for (let i = 0; i < NX; i++) {
+      const k = j * NX + i
+      const X = xs[i], Z = zs[j]
+      const ci = Math.min(nx - 1, Math.max(0, Math.round((X - x0) / dx)))
+      const cj = Math.min(nz - 1, Math.max(0, Math.round((Z - z0) / dx)))
+      const he = heights[cj * nx + ci]
+      const d = Math.hypot(X - (x0 + ci * dx), Z - (z0 + cj * dx))
+      const u = Math.min(1, d / APRON)
+      const w = (1 - u) * (1 - u)
+      H[k] = d < 1e-6 ? he : GROUND_Y + (he - GROUND_Y) * w
+      edgeMu[k] = mu[cj * nx + ci]
+      inside[k] = d < 1e-6 ? 1 : 0
+      pos.set([X, H[k], Z], k * 3)
+      uv.set([X / 7, Z / 7], k * 2)
+    }
+  const sand = new Float32Array(n * 3), trac = new Float32Array(n * 3)
   const c = new THREE.Color()
-  for (let j = 0; j < nz; j++)
-    for (let i = 0; i < nx; i++) {
-      const k = j * nx + i
-      const x = x0 + i * dx, z = z0 + j * dx
-      pos.set([x, heights[k], z], k * 3)
-      uv.set([x / 7, z / 7], k * 2)
-      // wind-streaked golden sand (purely cosmetic variation)
-      const hL = heights[j * nx + Math.max(0, i - 1)], hR = heights[j * nx + Math.min(nx - 1, i + 1)]
-      const lee = Math.max(-1, Math.min(1, (hR - hL) / (2 * dx) * 1.5))
-      const streak = Math.sin(x * 0.31 + z * 0.12) * Math.sin(z * 0.23 - x * 0.07) * 0.5 + 0.5
+  for (let j = 0; j < NZ; j++)
+    for (let i = 0; i < NX; i++) {
+      const k = j * NX + i
+      const X = xs[i], Z = zs[j]
+      const iL = Math.max(0, i - 1), iR = Math.min(NX - 1, i + 1)
+      const lee = Math.max(-1, Math.min(1, (H[j * NX + iR] - H[j * NX + iL]) / (xs[iR] - xs[iL]) * 1.5))
+      const streak = Math.sin(X * 0.31 + Z * 0.12) * Math.sin(Z * 0.23 - X * 0.07) * 0.5 + 0.5
       const f = 0.55 + 0.25 * streak - 0.22 * lee
-      sandCol.set([0.93 * f + 0.14, 0.64 * f + 0.1, 0.32 * f + 0.05], k * 3)
-      tractionColor(mu[k], c)
-      tracCol.set([c.r, c.g, c.b], k * 3)
+      sand.set([0.93 * f + 0.14, 0.64 * f + 0.1, 0.32 * f + 0.05], k * 3)
+      tractionColor(edgeMu[k], c)
+      const dim = inside[k] ? 1 : 0.3 // the overlay is only meaningful where the physics runs
+      trac.set([c.r * dim, c.g * dim, c.b * dim], k * 3)
     }
-  const idx: number[] = []
-  for (let j = 0; j < nz - 1; j++)
-    for (let i = 0; i < nx - 1; i++) {
-      const a = j * nx + i, b = a + 1, d = a + nx, e = d + 1
-      idx.push(a, d, b, b, d, e)
+  const idx = new Uint32Array((NX - 1) * (NZ - 1) * 6)
+  let p = 0
+  for (let j = 0; j < NZ - 1; j++)
+    for (let i = 0; i < NX - 1; i++) {
+      const a = j * NX + i, b = a + 1, d = a + NX, e = d + 1
+      idx[p++] = a; idx[p++] = d; idx[p++] = b; idx[p++] = b; idx[p++] = d; idx[p++] = e
     }
-  // skirts so the dune never shows a hole at its borders
-  const skirtY = -40
-  const addSkirt = (ids: number[]) => {
-    const base = pos.length / 3
-    const extra: number[] = []
-    ids.forEach((k) => extra.push(pos[k * 3], skirtY, pos[k * 3 + 2]))
-    return { base, extra }
-  }
-  const edges = [
-    Array.from({ length: nx }, (_, i) => i),
-    Array.from({ length: nx }, (_, i) => (nz - 1) * nx + i),
-    Array.from({ length: nz }, (_, j) => j * nx),
-    Array.from({ length: nz }, (_, j) => j * nx + nx - 1),
-  ]
-  const P = Array.from(pos), U = Array.from(uv), S = Array.from(sandCol), T = Array.from(tracCol)
-  edges.forEach((ids, e) => {
-    const { base, extra } = addSkirt(ids)
-    P.push(...extra)
-    ids.forEach((k) => { U.push(0, 0); S.push(sandCol[k * 3] * 0.6, sandCol[k * 3 + 1] * 0.6, sandCol[k * 3 + 2] * 0.6); T.push(tracCol[k * 3], tracCol[k * 3 + 1], tracCol[k * 3 + 2]) })
-    for (let m = 0; m < ids.length - 1; m++) {
-      const a = ids[m], b = ids[m + 1], a2 = base + m, b2 = base + m + 1
-      if (e % 2 === 0) idx.push(a, a2, b, b, a2, b2)
-      else idx.push(a, b, a2, b, b2, a2)
-    }
-  })
   const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2))
-  g.setAttribute('color', new THREE.Float32BufferAttribute(S, 3))
-  g.setIndex(idx)
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(sand), 3))
+  g.setIndex(new THREE.BufferAttribute(idx, 1))
   g.computeVertexNormals()
-  return { geometry: g, sand: new Float32Array(S), trac: new Float32Array(T) }
+  return { geometry: g, sand, trac }
 }
 
 export default function Terrain() {

@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, PerformanceMonitor, Sky } from '@react-three/drei'
 import * as THREE from 'three'
 import { useApp } from '../store'
-import Terrain from './Terrain'
+import Terrain, { APRON, GROUND_Y } from './Terrain'
 import Truck from './Truck'
 import { Ghosts, Trail } from './Overlays'
 import type { VehicleState } from '../types'
@@ -21,16 +21,16 @@ function FarDunes() {
       const z = 110 + Math.sin(a) * d
       const big = 60 + rnd() * 260
       const sz = big * (0.5 + rnd() * 0.9)
-      // keep every dune completely outside the playable terrain (x in [-60,60], z in [-30,260])
-      if (Math.abs(x) - big < 110 && z + sz > -80 && z - sz < 330) continue
+      // keep every dune completely outside the terrain mesh incl. its decorative flank (playable x in [-60,60], z in [-30,260], flank +260 m)
+      if (Math.abs(x) - big < 60 + APRON + 40 && z + sz > -30 - APRON - 40 && z - sz < 260 + APRON + 40) continue
       const h = (10 + rnd() * 45) * (0.5 + d / 1500)
-      out.push({ p: [x, h * 0.25 - 12, z], sc: [big, h, sz], ry: 0 })
+      out.push({ p: [x, h * 0.25 + GROUND_Y + 0.5, z], sc: [big, h, sz], ry: 0 })
     }
     return out
   }, [])
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -12.5, 100]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, GROUND_Y - 0.15, 100]} receiveShadow>
         <circleGeometry args={[4000, 48]} />
         <meshStandardMaterial color="#c88f4d" roughness={1} />
       </mesh>
