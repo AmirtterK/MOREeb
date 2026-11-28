@@ -16,13 +16,13 @@ def height_grad(x, z, tc, rk, ra, rp, sz, sa, sc):
     h = tc[0] * (sg - tc[4]) + tc[3] * x * x
     gz = tc[0] / tc[2] * sg * (1.0 - sg)
     gx = 2.0 * tc[3] * x
-    for i in range(3):
+    for i in range(rk.shape[0]):
         ph = rk[i, 0] * x + rk[i, 1] * z + rp[i]
         h += ra[i] * math.sin(ph)
         c = ra[i] * math.cos(ph)
         gx += c * rk[i, 0]
         gz += c * rk[i, 1]
-    for i in range(6):
+    for i in range(sz.shape[0]):
         a = (z - sz[i] - sc[i] * x) / tc[5]
         t = math.tanh(a)
         s2 = 1.0 - t * t
@@ -34,14 +34,14 @@ def height_grad(x, z, tc, rk, ra, rp, sz, sa, sc):
 
 @njit(cache=True)
 def friction(x, z, patch):
-    mu = 0.62 + 0.10 * math.sin(0.11 * x + 0.045 * z + 1.0) * math.cos(0.07 * z - 0.05 * x)
+    mu = 0.66 + 0.08 * math.sin(0.11 * x + 0.045 * z + 1.0) * math.cos(0.07 * z - 0.05 * x)
     xc = 15.0 * math.sin(z / 36.0 + 0.6)
     mu += 0.30 * math.exp(-((x - xc) / 7.0) ** 2)
     s = 0.0
     for i in range(patch.shape[0]):
         s += math.exp(-(((x - patch[i, 0]) / patch[i, 2]) ** 2 + ((z - patch[i, 1]) / patch[i, 3]) ** 2))
-    mu -= 0.30 * min(max(s, 0.0), 1.2)
-    mu += 0.04 * math.sin(0.9 * x + 0.4 * z)
+    mu -= 0.25 * min(max(s, 0.0), 1.2)
+    mu += 0.02 * math.sin(0.9 * x + 0.4 * z)
     return min(max(mu, 0.22), 1.1)
 
 

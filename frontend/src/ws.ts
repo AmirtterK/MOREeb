@@ -40,6 +40,7 @@ export function stopReplay() { live.replay = null; set({ replayEp: null, replayN
 function onMessage(m: any) {
   switch (m.type) {
     case 'frame': pushFrame(m); break
+    case 'frames': for (const f of m.frames) pushFrame(f); break
     case 'stats': set({ stats: m, status: m.status }); break
     case 'hello':
       pendingEps = []; pendingUpd = []

@@ -21,11 +21,13 @@ def client():
 def read_until(ws, pred, timeout=30.0, collect=None):
     t0 = time.time()
     while time.time() - t0 < timeout:
-        m = json.loads(ws.receive_text())
-        if collect is not None:
-            collect.append(m)
-        if pred(m):
-            return m
+        raw = json.loads(ws.receive_text())
+        # the server sends several frames per poll as one {type: 'frames'} message; treat each as its own message
+        for m in (raw['frames'] if raw.get('type') == 'frames' else [raw]):
+            if collect is not None:
+                collect.append(m)
+            if pred(m):
+                return m
     raise AssertionError("timed out waiting for message")
 
 
@@ -45,7 +47,8 @@ def test_live_training_pause_resume_reconnect(client):
         json.loads(ws.receive_text())
         ws.send_text(json.dumps({"cmd": "set_speed", "speed": 0}))
         ws.send_text(json.dumps({"cmd": "start"}))
-        f = read_until(ws, lambda m: m["type"] == "frame" and m["seq"] > 5, collect=seen)
+        # when several frames arrive in one poll only the newest carries the network activations, so wait for one with "viz"
+        f = read_until(ws, lambda m: m["type"] == "frame" and m["seq"] > 5 and "viz" in m, collect=seen)
         assert len(f["p"]) == 4 - 1 and len(f["q"]) == 4 and len(f["wa"]) == 4 and len(f["comp"]) == 4
         assert f["mode"] == "train" and "viz" in f and len(f["viz"]["a"][0]) == 64
         ep = read_until(ws, lambda m: m["type"] == "episode", timeout=60, collect=seen)

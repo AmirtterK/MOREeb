@@ -12,9 +12,11 @@ import numpy as np
 X_MIN, X_MAX = -60.0, 60.0
 Z_MIN, Z_MAX = -30.0, 260.0
 
-HEIGHT = 60.0          # nominal dune height (m)
-Z0, S = 105.0, 28.5    # logistic S-curve centre / scale -> steepest section ~28 deg
-BOWL = 0.0015          # gentle lateral bowl that funnels the truck back in
+HEIGHT = 48.0          # nominal dune height (m)
+Z0, S = 105.0, 30.0    # logistic S-curve centre / scale -> steepest section ~22 deg (was ~28 deg)
+BOWL = 0.0012          # gentle lateral bowl that funnels the truck back in
+N_WAVES = 18           # random wave components that give the surface its irregular, natural relief
+N_STEPS = 5            # soft shelves ("steps") on the climb, placed at random
 SUMMIT_Z = 192.0
 
 _SG0 = 1.0 / (1.0 + np.exp(Z0 / S))
@@ -23,23 +25,25 @@ _SG0 = 1.0 / (1.0 + np.exp(Z0 / S))
 class Terrain:
     def __init__(self, seed: int = 7):
         r = np.random.default_rng(seed)
-        # wind-shaped ridges: oblique sine waves
-        ang = np.deg2rad([28.0, -52.0, 71.0])
-        lam = np.array([24.0, 14.0, 8.5])
+        # Irregular relief: many sinusoids with random directions, random phases and log-uniform wavelengths
+        # (7-70 m). With this many incommensurate components no regular row/column pattern survives, so the
+        # surface reads as natural rolling sand. Amplitude grows with wavelength (roughly 1/f noise).
+        lam = np.exp(r.uniform(np.log(7.0), np.log(70.0), N_WAVES))
+        ang = r.uniform(0.0, 2.0 * np.pi, N_WAVES)
         k = 2 * np.pi / lam
         self.rk = np.stack([k * np.sin(ang), k * np.cos(ang)], axis=1)  # (kx, kz)
-        self.ra = np.array([0.6, 0.3, 0.12])
-        self.rp = r.uniform(0, 2 * np.pi, 3)
-        # smooth terrain steps (diagonal shelves)
-        self.sz = np.array([36.0, 68.0, 96.0, 124.0, 150.0, 172.0])
-        self.sa = np.array([0.30, 0.38, 0.40, 0.40, 0.34, 0.28])
-        self.sc = r.uniform(-0.35, 0.35, 6)
-        self.sw = 2.4
+        self.ra = 0.006 * lam ** 0.85
+        self.rp = r.uniform(0, 2 * np.pi, N_WAVES)
+        # a few soft shelves at random heights up the hill, each with its own lean, drop and size
+        base = np.linspace(34.0, 172.0, N_STEPS)
+        self.sz = base + r.uniform(-12.0, 12.0, N_STEPS)
+        self.sa = r.uniform(0.10, 0.24, N_STEPS)
+        self.sc = r.uniform(-0.55, 0.55, N_STEPS)
+        self.sw = 3.4
         # soft-sand patches (x, z, wx, wz)
         self.patch = np.stack([
             r.uniform(-35, 35, 8), r.uniform(25, 185, 8),
             r.uniform(8, 14, 8), r.uniform(12, 22, 8)], axis=1)
-
     # ------------------------------------------------------- numba interface
     def numba_args(self):
         if getattr(self, "_nargs", None) is None:
@@ -94,13 +98,13 @@ class Terrain:
         """Tyre/sand friction coefficient mu in [0.22, 1.1]."""
         x = np.asarray(x, dtype=np.float64)
         z = np.asarray(z, dtype=np.float64)
-        mu = 0.62 + 0.10 * np.sin(0.11 * x + 0.045 * z + 1.0) * np.cos(0.07 * z - 0.05 * x)
+        mu = 0.66 + 0.08 * np.sin(0.11 * x + 0.045 * z + 1.0) * np.cos(0.07 * z - 0.05 * x)
         xc = 15.0 * np.sin(z / 36.0 + 0.6)                      # firm, winding hard-pack corridor
         mu = mu + 0.30 * np.exp(-((x - xc) / 7.0) ** 2)
         xe, ze = x[..., None], z[..., None]
         p = self.patch
-        mu = mu - 0.30 * np.exp(-(((xe - p[:, 0]) / p[:, 2]) ** 2 + ((ze - p[:, 1]) / p[:, 3]) ** 2)).sum(-1).clip(0, 1.2)
-        mu = mu + 0.04 * np.sin(0.9 * x + 0.4 * z)               # fine crust / ripple variation
+        mu = mu - 0.25 * np.exp(-(((xe - p[:, 0]) / p[:, 2]) ** 2 + ((ze - p[:, 1]) / p[:, 3]) ** 2)).sum(-1).clip(0, 1.2)
+        mu = mu + 0.02 * np.sin(0.9 * x + 0.4 * z)               # fine crust / ripple variation
         return np.clip(mu, 0.22, 1.1)
 
     # -------------------------------------------------------------------- grid

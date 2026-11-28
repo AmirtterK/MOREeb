@@ -89,7 +89,7 @@ class PPOConfig:
     max_grad_norm: float = 0.5
     target_kl: float = 0.05
     hidden: tuple = (64, 64)
-    total_timesteps: int = 3_000_000
+    total_timesteps: int = 800_000
     seed: int = 0
 
 

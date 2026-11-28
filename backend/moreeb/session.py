@@ -27,6 +27,8 @@ from .terrain import Terrain
 PATH_STRIDE = 6      # control steps between stored ghost-path points (3.3 Hz)
 REPLAY_STRIDE = 2    # control steps between stored replay frames (10 Hz)
 SPEEDS = (1, 2, 5, 10, 0)  # 0 == unthrottled ("max")
+SOLVE_RATE = 0.9      # training stops by itself once this fraction of the last SOLVE_WINDOW episodes reached the summit
+SOLVE_WINDOW = 30
 
 
 class TrainingSession:
@@ -41,10 +43,13 @@ class TrainingSession:
         self.eval_env = MoreebEnv(self.env_cfg, self.vcfg, self.rw, self.terrain)
         self.cmds: queue.Queue = queue.Queue()
         self.status = "idle"
-        self.sim_speed = 2.0
+        self.sim_speed = 5.0
         self.error: str | None = None
         self.latest: dict | None = None
         self.seq = 0
+        self.frames: deque = deque(maxlen=64)  # recent frames, so the server can stream every control step at 1x/2x
+        self._frame_lock = threading.Lock()
+        self.solved = False
         self._shutdown = False
         self._build_training_state()
         self.thread = threading.Thread(target=self._run, daemon=True, name="trainer")
@@ -79,6 +84,11 @@ class TrainingSession:
         self._pace_sim = 0.0
         self._sps_window = deque(maxlen=40)
         self._save_ckpt("untrained", "untrained")
+
+    def frames_since(self, seq: int) -> list:
+        """Frames published after `seq` (oldest first, at most the last 64)."""
+        with self._frame_lock:
+            return [f for f in self.frames if f["seq"] > seq]
 
     # -------------------------------------------------------------- public API
     def command(self, msg: dict):
@@ -172,6 +182,8 @@ class TrainingSession:
                     viz=out.get("acts"), vmean=out.get("mean"), vvalue=out.get("value"), obs=out.get("obs"))
         self.seq += 1
         snap["seq"] = self.seq
+        with self._frame_lock:
+            self.frames.append(snap)
         self.latest = snap
 
     # ---------------------------------------------------------------- main loop
@@ -206,6 +218,9 @@ class TrainingSession:
         if c == "start":
             if self.status == "completed":
                 self.target_steps = self.total_steps + self.ppo_cfg.total_timesteps
+            if self.solved:
+                self.solved = False
+                self.recent.clear()  # fresh window, otherwise the old successes would stop the run again at once
             if self.status in ("idle", "stopped", "completed", "paused"):
                 if self.status == "stopped":
                     self._restart_episode()
@@ -342,6 +357,12 @@ class TrainingSession:
         for m in self.feedback.analyze(ep, s):
             self.feed_log.append(m)
             self.emit({"type": "feedback", **m})
+        if self.status == "training" and len(self.recent) >= SOLVE_WINDOW and np.mean([e["success"] for e in self.recent]) >= SOLVE_RATE:
+            self.solved = True
+            self._set_status("completed")
+            self._save_ckpt("solved", "solved")
+            self.emit({"type": "checkpoints", "checkpoints": self.checkpoints()})
+            self.emit({"type": "notice", "message": f"Solved: {int(SOLVE_RATE * 100)}%+ of the last {SOLVE_WINDOW} episodes reached the summit. Training stopped, checkpoint saved as 'solved'."})
         if len(self.recent) >= 20:
             mr = float(np.mean([e["reward"] for e in self.recent]))
             if mr > self.best_recent:
