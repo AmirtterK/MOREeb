@@ -1,0 +1,174 @@
+import { useMemo, useRef, useState } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { OrbitControls, PerformanceMonitor, Sky } from '@react-three/drei'
+import * as THREE from 'three'
+import { useApp } from '../store'
+import Terrain from './Terrain'
+import Truck from './Truck'
+import { Ghosts, Trail } from './Overlays'
+import type { VehicleState } from '../types'
+
+/** Decorative horizon dunes (NOT part of the physics terrain). Seeded so they never change between reloads. */
+function FarDunes() {
+  const dunes = useMemo(() => {
+    let s = 1234567
+    const rnd = () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296)
+    const out: { p: [number, number, number]; sc: [number, number, number]; ry: number }[] = []
+    for (let i = 0; i < 90; i++) {
+      const a = rnd() * Math.PI * 2
+      const d = 140 + rnd() * 1500
+      const x = Math.cos(a) * d * 1.2
+      const z = 110 + Math.sin(a) * d
+      const big = 60 + rnd() * 260
+      const sz = big * (0.5 + rnd() * 0.9)
+      // keep every dune completely outside the playable terrain (x in [-60,60], z in [-30,260])
+      if (Math.abs(x) - big < 110 && z + sz > -80 && z - sz < 330) continue
+      const h = (10 + rnd() * 45) * (0.5 + d / 1500)
+      out.push({ p: [x, h * 0.25 - 12, z], sc: [big, h, sz], ry: 0 })
+    }
+    return out
+  }, [])
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -12.5, 100]} receiveShadow>
+        <circleGeometry args={[4000, 48]} />
+        <meshStandardMaterial color="#c88f4d" roughness={1} />
+      </mesh>
+      {dunes.map((d, i) => (
+        <mesh key={i} position={d.p} scale={d.sc} rotation={[0, d.ry, 0]}>
+          <sphereGeometry args={[1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshStandardMaterial color={i % 3 === 0 ? '#d69a55' : '#c98a45'} roughness={1} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function Markers() {
+  const t = useApp((s) => s.terrain)!
+  const [sx, sy, sz] = t.summit
+  return (
+    <group>
+      {/* summit flag */}
+      <group position={[sx, sy, sz]}>
+        <mesh position={[0, 5, 0]} castShadow>
+          <cylinderGeometry args={[0.12, 0.12, 10, 8]} />
+          <meshStandardMaterial color="#eee" />
+        </mesh>
+        <mesh position={[1.6, 8.6, 0]} castShadow>
+          <boxGeometry args={[3.2, 1.8, 0.06]} />
+          <meshStandardMaterial color="#e11d2e" emissive="#7a0a12" />
+        </mesh>
+        <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[6, 7, 48]} />
+          <meshBasicMaterial color="#ffffff" transparent opacity={0.7} side={THREE.DoubleSide} />
+        </mesh>
+      </group>
+    </group>
+  )
+}
+
+function StartLine() {
+  const t = useApp((s) => s.terrain)!
+  const y = useMemo(() => {
+    const { nx, x0, z0, dx, heights } = t
+    const i = Math.round((0 - x0) / dx), j = Math.round((6 - z0) / dx)
+    return heights[j * nx + i]
+  }, [t])
+  return (
+    <group position={[0, y, 6]}>
+      <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[34, 1.2]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.55} />
+      </mesh>
+    </group>
+  )
+}
+
+function Rig({ getState }: { getState: () => VehicleState | null }) {
+  const mode = useApp((s) => s.cameraMode)
+  const { camera } = useThree()
+  const controls = useRef<any>(null)
+  const smooth = useRef(new THREE.Vector3(0, 6, -20))
+  const look = useRef(new THREE.Vector3(0, 3, 10))
+  const sun = useRef<THREE.DirectionalLight>(null)
+
+  useFrame((_, dt) => {
+    const s = getState()
+    const p = s ? new THREE.Vector3(...s.p) : new THREE.Vector3(0, 2, 6)
+    const q = s ? new THREE.Quaternion(s.q[1], s.q[2], s.q[3], s.q[0]) : new THREE.Quaternion()
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q)
+    fwd.y = 0
+    if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, 1)
+    fwd.normalize()
+    const k = 1 - Math.exp(-dt * 4)
+    if (mode === 'chase') {
+      const want = p.clone().addScaledVector(fwd, -15).add(new THREE.Vector3(0, 6.5, 0))
+      smooth.current.lerp(want, k)
+      camera.position.copy(smooth.current)
+      look.current.lerp(p.clone().addScaledVector(fwd, 8).add(new THREE.Vector3(0, 1.5, 0)), k)
+      camera.lookAt(look.current)
+    } else if (mode === 'side') {
+      const want = p.clone().add(new THREE.Vector3(34, 6, 4))
+      smooth.current.lerp(want, k)
+      camera.position.copy(smooth.current)
+      look.current.lerp(p.clone().add(new THREE.Vector3(0, 2, 6)), k)
+      camera.lookAt(look.current)
+    } else if (mode === 'analysis') {
+      camera.position.lerp(new THREE.Vector3(150, 120, -55), k)
+      look.current.lerp(new THREE.Vector3(0, 28, 105), k)
+      camera.lookAt(look.current)
+    } else if (controls.current) {
+      controls.current.target.lerp(p.clone().add(new THREE.Vector3(0, 1.5, 0)), k)
+      controls.current.update()
+    }
+    if (sun.current) {
+      sun.current.position.set(p.x + 90, p.y + 120, p.z - 60)
+      sun.current.target.position.copy(p)
+      sun.current.target.updateMatrixWorld()
+    }
+  })
+
+  return (
+    <>
+      {mode === 'orbit' && <OrbitControls ref={controls} makeDefault enableDamping maxDistance={500} minDistance={5} maxPolarAngle={Math.PI * 0.495} />}
+      <directionalLight
+        ref={sun}
+        intensity={3.2}
+        color="#ffe2b0"
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-70}
+        shadow-camera-right={70}
+        shadow-camera-top={70}
+        shadow-camera-bottom={-70}
+        shadow-camera-near={1}
+        shadow-camera-far={400}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.6}
+      />
+    </>
+  )
+}
+
+export default function Scene({ getState }: { getState: () => VehicleState | null }) {
+  const cfg = useApp((s) => s.vehicleCfg)
+  const [dpr, setDpr] = useState(1.25)
+  return (
+    <Canvas shadows camera={{ position: [35, 14, -28], fov: 50, near: 0.5, far: 6000 }} dpr={dpr} gl={{ powerPreference: 'high-performance', antialias: dpr <= 1.5 }}>
+      <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(0.75, d - 0.25))} onIncline={() => setDpr((d) => Math.min(1.5, d + 0.25))} />
+      <color attach="background" args={['#e9c99b']} />
+      <fog attach="fog" args={['#eacb9d', 220, 2600]} />
+      <Sky distance={450000} sunPosition={[90, 120, -60]} turbidity={9} rayleigh={1.6} mieCoefficient={0.012} mieDirectionalG={0.85} />
+      <hemisphereLight args={['#bcd4ff', '#c98a45', 0.7]} />
+      <Rig getState={getState} />
+      <FarDunes />
+      <Terrain />
+      <Markers />
+      <StartLine />
+      <Trail />
+      <Ghosts />
+      {cfg && <Truck getState={getState} cfg={cfg} />}
+    </Canvas>
+  )
+}
