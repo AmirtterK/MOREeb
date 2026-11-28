@@ -12,12 +12,12 @@ import numpy as np
 X_MIN, X_MAX = -60.0, 60.0
 Z_MIN, Z_MAX = -30.0, 260.0
 
-HEIGHT = 48.0          # nominal dune height (m)
-Z0, S = 105.0, 30.0    # logistic S-curve centre / scale -> steepest section ~22 deg (was ~28 deg)
+HEIGHT = 52.0          # nominal dune height (m)
+Z0, S = 85.0, 30.0     # logistic S-curve centre / scale -> steepest section ~21 deg (28 deg originally, 22 later)
 BOWL = 0.0012          # gentle lateral bowl that funnels the truck back in
 N_WAVES = 18           # random wave components that give the surface its irregular, natural relief
 N_STEPS = 5            # soft shelves ("steps") on the climb, placed at random
-SUMMIT_Z = 192.0
+SUMMIT_Z = 150.0
 
 _SG0 = 1.0 / (1.0 + np.exp(Z0 / S))
 
@@ -32,17 +32,17 @@ class Terrain:
         ang = r.uniform(0.0, 2.0 * np.pi, N_WAVES)
         k = 2 * np.pi / lam
         self.rk = np.stack([k * np.sin(ang), k * np.cos(ang)], axis=1)  # (kx, kz)
-        self.ra = 0.006 * lam ** 0.85
+        self.ra = 0.0048 * lam ** 0.85
         self.rp = r.uniform(0, 2 * np.pi, N_WAVES)
         # a few soft shelves at random heights up the hill, each with its own lean, drop and size
-        base = np.linspace(34.0, 172.0, N_STEPS)
-        self.sz = base + r.uniform(-12.0, 12.0, N_STEPS)
-        self.sa = r.uniform(0.10, 0.24, N_STEPS)
+        base = np.linspace(26.0, 132.0, N_STEPS)
+        self.sz = base + r.uniform(-9.0, 9.0, N_STEPS)
+        self.sa = r.uniform(0.06, 0.14, N_STEPS)
         self.sc = r.uniform(-0.55, 0.55, N_STEPS)
-        self.sw = 3.4
+        self.sw = 4.2
         # soft-sand patches (x, z, wx, wz)
         self.patch = np.stack([
-            r.uniform(-35, 35, 8), r.uniform(25, 185, 8),
+            r.uniform(-35, 35, 8), r.uniform(20, 140, 8),
             r.uniform(8, 14, 8), r.uniform(12, 22, 8)], axis=1)
     # ------------------------------------------------------- numba interface
     def numba_args(self):

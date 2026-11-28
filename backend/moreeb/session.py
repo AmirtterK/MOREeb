@@ -27,7 +27,7 @@ from .terrain import Terrain
 PATH_STRIDE = 6      # control steps between stored ghost-path points (3.3 Hz)
 REPLAY_STRIDE = 2    # control steps between stored replay frames (10 Hz)
 SPEEDS = (1, 2, 5, 10, 0)  # 0 == unthrottled ("max")
-SOLVE_RATE = 0.9      # training stops by itself once this fraction of the last SOLVE_WINDOW episodes reached the summit
+SOLVE_RATE = 0.8      # training stops by itself once this fraction of the last SOLVE_WINDOW episodes reached the summit
 SOLVE_WINDOW = 30
 
 

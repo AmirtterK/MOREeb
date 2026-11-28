@@ -61,12 +61,12 @@ class RewardWeights:
 class EnvConfig:
     control_hz: int = 20
     physics_hz: int = 120
-    max_time: float = 50.0
+    max_time: float = 40.0
     stuck_time: float = 8.0        # s without a new best elevation
     stuck_margin: float = 0.3      # m
     x_limit: float = 45.0
     z_back_limit: float = -10.0
-    summit_z: float = 190.0
+    summit_z: float = 148.0
     flip_up: float = 0.1
     settle_time: float = 0.6
     randomize_start: bool = True

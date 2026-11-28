@@ -60,7 +60,7 @@ function StartLine() {
 
 const _p = new THREE.Vector3(), _fwd = new THREE.Vector3(), _want = new THREE.Vector3(), _tmp = new THREE.Vector3()
 const _q = new THREE.Quaternion()
-const _top = new THREE.Vector3(150, 120, -55), _topLook = new THREE.Vector3(0, 28, 105)
+const _top = new THREE.Vector3(130, 100, -40), _topLook = new THREE.Vector3(0, 20, 78)
 
 function Rig({ getState }: { getState: () => VehicleState | null }) {
   const mode = useApp((s) => s.cameraMode)

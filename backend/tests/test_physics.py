@@ -22,7 +22,7 @@ def test_terrain_profile():
     h, _, dz = t.height_grad(np.zeros_like(zs), zs)
     slope_deg = np.degrees(np.arctan(dz))
     print(f"summit height {t.height(0.0, SUMMIT_Z):.1f} m, max slope {slope_deg.max():.1f} deg")
-    assert 40 < t.height(0.0, SUMMIT_Z) < 75
+    assert 25 < t.height(0.0, SUMMIT_Z) < 60
     assert slope_deg.max() > 22
     mu = t.friction(*np.meshgrid(np.linspace(-45, 45, 60), np.linspace(0, 200, 120)))
     print(f"mu range {mu.min():.2f}..{mu.max():.2f}")
@@ -102,7 +102,7 @@ def test_stable_over_long_random_driving():
         drive(veh, 0.5, rng.uniform(0, 1), rng.uniform(-1, 1) * 0.5, rng.uniform(0, 0.3))
         assert np.all(np.isfinite(veh.p)) and np.all(np.isfinite(veh.v))
         assert np.linalg.norm(veh.q) > 0.99
-        if veh.p[2] > 190 or abs(veh.p[0]) > 55:
+        if veh.p[2] > 148 or abs(veh.p[0]) > 55:
             break
 
 
