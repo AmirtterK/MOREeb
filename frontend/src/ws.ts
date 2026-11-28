@@ -24,7 +24,7 @@ function flush() {
     set({ updates: u.length > 3000 ? u.slice(-3000) : u })
   }
 }
-function schedule() { if (flushTimer == null) flushTimer = window.setTimeout(flush, 1000) }
+function schedule() { if (flushTimer == null) flushTimer = window.setTimeout(flush, 400) }
 
 export function send(cmd: Record<string, unknown>) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(cmd))

@@ -109,7 +109,7 @@ class MoreebEnv(gym.Env):
         o[11] = d / 120.0
         o[12] = math.atan(hz) / (math.pi / 4)
         o[13] = math.atan(hx) / (math.pi / 4)
-        o[14:18] = v.omega / 60.0
+        o[14:18] = v.omega / (v.P.omega_free * 0.86)
         o[18:22] = np.clip(v.kappa, -3.0, 3.0) / 3.0
         o[22:26] = (v.mu_t - 0.6) / 0.4
         o[26:30] = v.sink * 2.0 - 1.0

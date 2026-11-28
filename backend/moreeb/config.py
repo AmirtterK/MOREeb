@@ -6,21 +6,24 @@ from dataclasses import dataclass, asdict, fields
 
 @dataclass
 class VehicleConfig:
-    mass: float = 2200.0
-    inertia: tuple = (5600.0, 6000.0, 2200.0)  # pitch(x), yaw(y), roll(z) about body axes
-    wheel_radius: float = 0.58
-    wheel_inertia: float = 14.0
-    wheel_x: float = 1.15            # half track width
-    axle_front: float = 1.5
-    axle_rear: float = -1.45
+    # --- Toyota Hilux single cab (2008) pickup: geometry taken from the 3D model in public/models/hilux.glb ---
+    # (older geometries: monster truck: mass 2200, wheel_radius 0.58, wheel_x 1.15, axles +1.5/-1.45;
+    #  Land Cruiser 79 stand-in: mass 2300, wheel_radius 0.389, wheel_x 0.76, axles +1.45/-1.73)
+    mass: float = 1800.0             # kerb mass, kg (Hilux 4x4 single cab diesel ~1.7-1.9 t)
+    inertia: tuple = (4500.0, 4850.0, 1700.0)  # pitch(x), yaw(y), roll(z) about body axes
+    wheel_radius: float = 0.363      # rolling radius of the modelled tyres, m
+    wheel_inertia: float = 5.5
+    wheel_x: float = 0.733           # half track width (track 1.466 m)
+    axle_front: float = 1.316        # wheelbase 2.925 m, CoM 45% back from the front axle
+    axle_rear: float = -1.609
     susp_len: float = 1.05           # mount -> ground distance at zero compression
     susp_travel: float = 0.55        # bump stop starts here
-    susp_k: float = 30000.0
-    susp_c: float = 4500.0
-    bump_k: float = 250000.0
-    drive_torque: float = 2600.0     # Nm per wheel (4WD)
-    omega_free: float = 70.0         # rad/s where drive torque tapers to zero
-    brake_torque: float = 3200.0
+    susp_k: float = 23500.0
+    susp_c: float = 3520.0
+    bump_k: float = 196000.0
+    drive_torque: float = 1275.0     # Nm per wheel (4WD); same thrust-to-weight as before
+    omega_free: float = 111.0        # rad/s where drive torque tapers to zero
+    brake_torque: float = 1570.0
     max_steer: float = 0.5           # rad
     steer_rate: float = 1.8          # rad/s
     throttle_tau: float = 0.12       # s

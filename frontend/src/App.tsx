@@ -70,7 +70,7 @@ function Toasts() {
 }
 
 function ViewPanel() {
-  const { showTraction, showTrail, showGhosts, cameraMode, setData } = useApp()
+  const { showTraction, showTrail, showGhosts, showDust, cameraMode, setData } = useApp()
   return (
     <div className="flex flex-col gap-2.5 text-xs">
       <div className="text-[11px] uppercase tracking-wider text-zinc-200/70">Camera</div>
@@ -83,6 +83,7 @@ function ViewPanel() {
         ))}
       </div>
       <label className="flex items-center gap-2"><input type="checkbox" checked={showTrail} onChange={(e) => setData({ showTrail: e.target.checked })} />Current-episode trail</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={showDust} onChange={(e) => setData({ showDust: e.target.checked })} />Sand spray from tyres</label>
       <label className="flex items-center gap-2"><input type="checkbox" checked={showGhosts} onChange={(e) => setData({ showGhosts: e.target.checked })} />Ghost paths (Episodes tab)</label>
       <label className="flex items-center gap-2"><input type="checkbox" checked={showTraction} onChange={(e) => setData({ showTraction: e.target.checked })} />Traction overlay (friction μ)</label>
       {showTraction && (

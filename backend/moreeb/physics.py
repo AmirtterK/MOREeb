@@ -45,9 +45,10 @@ class Vehicle:
         self.P = cfg or VehicleConfig()
         self.targs = terrain.numba_args()
         self.mounts = np.zeros((4, 3))
+        # Hilux single-cab body (see public/models/hilux.glb): bumpers z=+2.33 / -2.97, roof ~0.97 m above the CoM
         self.hull = np.array([
-            [0.95, -0.45, 2.3], [-0.95, -0.45, 2.3], [0.95, -0.45, -2.3], [-0.95, -0.45, -2.3],
-            [0.0, -0.5, 0.0], [0.9, 1.25, 0.6], [-0.9, 1.25, 0.6], [0.9, 1.25, -0.8], [-0.9, 1.25, -0.8]])
+            [0.85, -0.48, 2.33], [-0.85, -0.48, 2.33], [0.85, -0.43, -2.97], [-0.85, -0.43, -2.97],
+            [0.0, -0.57, 0.0], [0.8, 0.97, 0.68], [-0.8, 0.97, 0.68], [0.8, 0.97, -0.75], [-0.8, 0.97, -0.75]])
         self.refresh_params()
         self.reset(0.0, 5.0, 0.0)
 

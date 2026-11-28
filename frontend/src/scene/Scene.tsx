@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from 'react'
+import { Suspense, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, PerformanceMonitor, Sky } from '@react-three/drei'
 import * as THREE from 'three'
 import { useApp } from '../store'
 import Terrain, { APRON, GROUND_Y } from './Terrain'
 import Truck from './Truck'
+import SandSpray from './SandSpray'
 import { Ghosts, Trail } from './Overlays'
 import type { VehicleState } from '../types'
 
@@ -168,7 +169,12 @@ export default function Scene({ getState }: { getState: () => VehicleState | nul
       <StartLine />
       <Trail />
       <Ghosts />
-      {cfg && <Truck getState={getState} cfg={cfg} />}
+      {cfg && (
+          <Suspense fallback={null}>
+            <Truck getState={getState} cfg={cfg} />
+          </Suspense>
+        )}
+      {cfg && <SandSpray getState={getState} cfg={cfg} />}
     </Canvas>
   )
 }
