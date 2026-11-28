@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, asdict, fields
 
+from .terrain import SUMMIT_Z
+
 
 @dataclass
 class VehicleConfig:
@@ -19,7 +21,7 @@ class VehicleConfig:
     susp_k: float = 30000.0
     susp_c: float = 4500.0
     bump_k: float = 250000.0
-    drive_torque: float = float(os.environ.get('MOREEB_TORQUE', '5000'))     # Nm per wheel (4WD)
+    drive_torque: float = float(os.environ.get('MOREEB_TORQUE', '8000'))     # Nm per wheel (4WD)
     omega_free: float = 70.0         # rad/s where drive torque tapers to zero
     brake_torque: float = 3200.0
     max_steer: float = 0.5           # rad
@@ -67,7 +69,7 @@ class EnvConfig:
     stuck_margin: float = 0.3      # m
     x_limit: float = 45.0
     z_back_limit: float = -10.0
-    summit_z: float = 148.0
+    summit_z: float = SUMMIT_Z - 2.0   # finish line just before the flag, on the plateau
     flip_up: float = 0.1
     settle_time: float = 0.6
     randomize_start: bool = True

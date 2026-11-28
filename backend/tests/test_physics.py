@@ -86,7 +86,7 @@ def test_full_throttle_on_soft_sand_spins_more_than_moderate():
 
 def test_rolls_back_downhill_when_idle():
     veh = Vehicle(Terrain())
-    veh.reset(0.0, 100.0, 0.0)
+    veh.reset(0.0, 40.0, 0.0)   # mid-ramp
     drive(veh, 0.6, brake=1.0)
     z0 = veh.p[2]
     drive(veh, 3.0)

@@ -11,18 +11,20 @@ import os
 import numpy as np
 
 X_MIN, X_MAX = -60.0, 60.0
-Z_MIN, Z_MAX = -30.0, 260.0
+Z_MIN = -30.0
 
-HEIGHT = float(os.environ.get('MOREEB_HEIGHT', '38'))         # nominal dune height (m)
-Z0 = 85.0
-S = float(os.environ.get('MOREEB_S', '9.5'))    # logistic S-curve scale: steepest section ~45 deg (was ~18 at S=30)
+HEIGHT = float(os.environ.get('MOREEB_HEIGHT', '38'))     # total climb (m)
+ZA = 16.0                                                  # foot of the ramp (z)
+RAMP = float(os.environ.get('MOREEB_RAMP', '42'))          # horizontal length of the climb (m) -> sustained slope = atan(HEIGHT / RAMP)
+ZB = ZA + RAMP                                             # top edge of the ramp, where the flat summit plateau starts
+W = 3.0                                                    # rounding of the two corners (m)
+M = HEIGHT / RAMP                                          # slope (rise / run) along the whole climb
 BOWL = 0.0012          # gentle lateral bowl that funnels the truck back in
 N_WAVES = 18           # random wave components that give the surface its irregular, natural relief
 N_STEPS = 5            # soft shelves ("steps") on the climb, placed at random
-SUMMIT_Z = 150.0
-MU_SCALE = float(os.environ.get('MOREEB_MUS', '1.7'))   # tyre/sand grip multiplier (needed for very steep slopes)
-
-_SG0 = 1.0 / (1.0 + np.exp(Z0 / S))
+SUMMIT_Z = ZB + 10.0   # flag, on the flat plateau at the top
+Z_MAX = ZB + 45.0
+MU_SCALE = float(os.environ.get('MOREEB_MUS', '2.4'))   # tyre/sand grip multiplier (needed for very steep slopes)
 
 
 class Terrain:
@@ -38,19 +40,19 @@ class Terrain:
         self.ra = 0.0048 * lam ** 0.85
         self.rp = r.uniform(0, 2 * np.pi, N_WAVES)
         # a few soft shelves at random heights up the hill, each with its own lean, drop and size
-        base = np.linspace(26.0, 132.0, N_STEPS)
-        self.sz = base + r.uniform(-9.0, 9.0, N_STEPS)
+        base = np.linspace(ZA + 8.0, ZB - 8.0, N_STEPS)
+        self.sz = base + r.uniform(-3.0, 3.0, N_STEPS)
         self.sa = r.uniform(0.06, 0.14, N_STEPS)
         self.sc = r.uniform(-0.55, 0.55, N_STEPS)
         self.sw = 4.2
         # soft-sand patches (x, z, wx, wz)
         self.patch = np.stack([
-            r.uniform(-35, 35, 8), r.uniform(20, 140, 8),
+            r.uniform(-35, 35, 8), r.uniform(ZA + 4.0, ZB, 8),
             r.uniform(8, 14, 8), r.uniform(12, 22, 8)], axis=1)
     # ------------------------------------------------------- numba interface
     def numba_args(self):
         if getattr(self, "_nargs", None) is None:
-            tc = np.array([HEIGHT, Z0, S, BOWL, _SG0, self.sw])
+            tc = np.array([M, ZA, W, BOWL, ZB, self.sw])
             self._nargs = (tc, np.ascontiguousarray(self.rk), self.ra.copy(), self.rp.copy(),
                            self.sz.copy(), self.sa.copy(), self.sc.copy(), np.ascontiguousarray(self.patch))
         return self._nargs
@@ -69,10 +71,12 @@ class Terrain:
         """Return (h, dh/dx, dh/dz) for scalar or array inputs (analytic derivatives)."""
         x = np.asarray(x, dtype=np.float64)
         z = np.asarray(z, dtype=np.float64)
-        u = (z - Z0) / S
-        sg = 1.0 / (1.0 + np.exp(-u))
-        h = HEIGHT * (sg - _SG0) + BOWL * x * x
-        dz = HEIGHT / S * sg * (1.0 - sg)
+        u1 = (z - ZA) / W
+        u2 = (z - ZB) / W
+        # constant-slope ramp between ZA and ZB with rounded corners, flat on both sides:
+        # h = M*W*(softplus(u1) - softplus(u2)),  dh/dz = M*(sigmoid(u1) - sigmoid(u2))
+        h = M * W * (np.logaddexp(0.0, u1) - np.logaddexp(0.0, u2)) + BOWL * x * x
+        dz = M * (1.0 / (1.0 + np.exp(-u1)) - 1.0 / (1.0 + np.exp(-u2)))
         dx = 2.0 * BOWL * x
         xe, ze = x[..., None], z[..., None]
         ph = self.rk[:, 0] * xe + self.rk[:, 1] * ze + self.rp

@@ -13,10 +13,12 @@ G = 9.81
 
 @njit(cache=True)
 def height_grad(x, z, tc, rk, ra, rp, sz, sa, sc):
-    u = (z - tc[1]) / tc[2]
-    sg = 1.0 / (1.0 + math.exp(-u))
-    h = tc[0] * (sg - tc[4]) + tc[3] * x * x
-    gz = tc[0] / tc[2] * sg * (1.0 - sg)
+    u1 = (z - tc[1]) / tc[2]
+    u2 = (z - tc[4]) / tc[2]
+    sp1 = max(u1, 0.0) + math.log1p(math.exp(-abs(u1)))
+    sp2 = max(u2, 0.0) + math.log1p(math.exp(-abs(u2)))
+    h = tc[0] * tc[2] * (sp1 - sp2) + tc[3] * x * x
+    gz = tc[0] * (1.0 / (1.0 + math.exp(-u1)) - 1.0 / (1.0 + math.exp(-u2)))
     gx = 2.0 * tc[3] * x
     for i in range(rk.shape[0]):
         ph = rk[i, 0] * x + rk[i, 1] * z + rp[i]
