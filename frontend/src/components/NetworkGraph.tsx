@@ -36,11 +36,11 @@ function ingest() {
   if (!m || m === seenMsg) return
   seenMsg = m
   const cur: Snap = { actor: toLayers(m.actor), critic: toLayers(m.critic), updates: m.updates }
-  if (!refSnap || refSnap.actor[0].w.length !== cur.actor[0].w.length || (prevSnap && cur.updates < prevSnap.updates)) {
+  if (!refSnap || refSnap.actor[0].w.length !== cur.actor[0].w.length || (!live.demo && prevSnap && cur.updates < prevSnap.updates)) {
     refSnap = cur // first weights ever, new architecture, or training was reset
     hist.length = 0
   }
-  if (prevSnap && cur.updates > prevSnap.updates && prevSnap.actor[0].w.length === cur.actor[0].w.length) {
+  if (!live.demo && prevSnap && cur.updates > prevSnap.updates && prevSnap.actor[0].w.length === cur.actor[0].w.length) {
     const n = cur.updates - prevSnap.updates
     hist.push({
       u: cur.updates,
@@ -52,6 +52,8 @@ function ingest() {
   prevSnap = cur
 }
 export function markReference() { if (prevSnap) refSnap = prevSnap }
+/** Demo mode: compare against a given starting network (the untrained one). */
+export function setReference(m: any) { refSnap = { actor: toLayers(m.actor), critic: toLayers(m.critic), updates: m.updates }; hist.length = 0 }
 
 /** Colour for an activation in [-1, 1]: light = positive, blue = negative, dark = ~0. */
 function col(v: number) {
@@ -87,7 +89,7 @@ function drawGraph(cv: HTMLCanvasElement, net: NetKey, view: GraphView) {
   const ref = refSnap ? refSnap[net] : null
   const f: any = live.latest
   const viz: any = live.viz
-  const obs: number[] | undefined = f?.obs
+  const obs: number[] | undefined = live.demoObs ?? f?.obs
   const hid: number[][] | undefined = net === 'actor' ? viz?.a : viz?.c
   if (viz && net === 'critic') vScale = Math.max(1, vScale * 0.995, Math.abs(viz.value))
   const outs: number[] | undefined = net === 'actor' ? viz?.mean : viz ? [viz.value / vScale] : undefined
@@ -218,10 +220,11 @@ function drawGraph(cv: HTMLCanvasElement, net: NetKey, view: GraphView) {
     ctx.fillStyle = '#a1a1aa'
     ctx.font = '10px ui-sans-serif, system-ui'
     ctx.fillText('mean |\u0394weight| per PPO update', cx0, cy0 - 5)
-    if (hist.length < 2) {
+    const hh = live.demoHist ?? hist
+    if (hh.length < 2) {
       ctx.fillText('collecting updates\u2026 (press Start and let it train)', cx0 + 8, cy0 + ch / 2 + 3)
     } else {
-      const series = hist.map((h) => (net === 'actor' ? h.a : h.c))
+      const series = hh.map((h) => (net === 'actor' ? h.a : h.c))
       let mx = 1e-9
       for (const s of series) for (const v of s) mx = Math.max(mx, v)
       const colors = ['#fbbf24', '#34d399', '#60a5fa']
@@ -249,7 +252,7 @@ function drawGraph(cv: HTMLCanvasElement, net: NetKey, view: GraphView) {
 function groupPush(net: NetKey) {
   const layers = prevSnap?.[net]
   const viz: any = live.viz
-  const obs: number[] | undefined = (live.latest as any)?.obs
+  const obs: number[] | undefined = live.demoObs ?? (live.latest as any)?.obs
   const hid: number[][] | undefined = net === 'actor' ? viz?.a : viz?.c
   if (!layers || !obs || !hid || hid.length !== layers.length - 1) return null
   const last = layers[layers.length - 1]

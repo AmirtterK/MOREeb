@@ -8,7 +8,9 @@ import Episodes from './components/Episodes'
 import Tuning from './components/Tuning'
 import { getVehicleState } from './live'
 import { useApp } from './store'
-import { connect } from './ws'
+import { connect, disconnect } from './ws'
+import { DEMO_FORCED, startDemo, useDemo } from './demo'
+import DemoControls, { DemoBanner } from './components/DemoControls'
 import type { CameraMode, Tab } from './types'
 
 type LeftTab = 'run' | 'stats' | 'view'
@@ -132,6 +134,7 @@ const NAV_H = 52
 
 function MobileDock({ conn, status }: { conn: string; status: string }) {
   const [open, setOpen] = useState<SheetId | null>(null)
+  const demoOn = useDemo((s) => s.active)
   const setData = useApp((s) => s.setData)
   const pick = (id: SheetId) => {
     if (open === id) return setOpen(null)
@@ -156,7 +159,7 @@ function MobileDock({ conn, status }: { conn: string; status: string }) {
             <button onClick={() => setOpen(null)} className="ml-auto h-8 w-8 rounded text-sm text-zinc-100/70 active:bg-white/15" aria-label="Close panel">✕</button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pr-0.5">
-            {open === 'run' && <Controls />}
+            {open === 'run' && (demoOn ? <DemoControls /> : <Controls />)}
             {open === 'stats' && <Hud />}
             {open === 'view' && <ViewPanel />}
             {open === 'charts' && <Charts />}
@@ -171,7 +174,7 @@ function MobileDock({ conn, status }: { conn: string; status: string }) {
         className="panel pointer-events-auto absolute inset-x-2 flex gap-1 overflow-x-auto px-1.5 py-1"
         style={{ bottom: `calc(${safeB} + 4px)`, height: NAV_H }}
       >
-        {MOBILE_TABS.map((t) => (
+        {MOBILE_TABS.filter((t) => !(demoOn && t.id === 'eval')).map((t) => (
           <button
             key={t.id}
             onClick={() => pick(t.id)}
@@ -194,6 +197,10 @@ export default function App() {
   const mobile = useMobile()
 
   useEffect(() => {
+    if (DEMO_FORCED) {
+      void startDemo().then((ok) => { if (!ok) setData({ loadError: 'Could not load the demo data (public/demo/*.json).' }) })
+      return
+    }
     connect()
     ;(async () => {
       try {
@@ -204,7 +211,10 @@ export default function App() {
         ])
         setData({ terrain: t, vehicleCfg: v, vehicle: p, loadError: null })
       } catch {
-        setData({ loadError: 'Cannot reach the Python backend on :8000. Start it first (see README).' })
+        // no backend (for example a static deployment): fall back to the recorded demo if its data is there
+        disconnect()
+        const ok = await startDemo()
+        if (!ok) setData({ loadError: 'Cannot reach the Python backend on :8000. Start it first (see README).' })
       }
     })()
   }, [setData])
@@ -217,7 +227,7 @@ export default function App() {
       if (tag === 'TEXTAREA' || (tag === 'INPUT' && (e.target as HTMLInputElement).type !== 'range' && (e.target as HTMLInputElement).type !== 'checkbox')) return
       const k = e.key.toLowerCase()
       const l = LEFT.find((x) => x.key.toLowerCase() === k)
-      const r = RIGHT.find((x) => x.key === k)
+      const r = (useDemo.getState().active ? RIGHT.filter((x) => x.id !== 'eval') : RIGHT).find((x) => x.key === k)
       if (k === 'h') setHidden((v) => !v)
       else if (l) { setHidden(false); setLeftTab(l.id) }
       else if (r) { setHidden(false); setData({ tab: r.id }) }
@@ -226,6 +236,8 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [setData])
 
+  const demoOn = useDemo((s) => s.active)
+  const rightTabs = demoOn ? RIGHT.filter((x) => x.id !== 'eval') : RIGHT
   const getState = useCallback(() => getVehicleState() ?? useApp.getState().vehicle, [])
   const status = useApp((s) => s.status)
   const conn = useApp((s) => s.conn)
@@ -233,7 +245,7 @@ export default function App() {
   return (
     <div className="relative h-full w-full overflow-hidden">
       {terrain ? <Scene getState={getState} /> : (
-        <div className="flex h-full items-center justify-center text-zinc-200/80">{loadError ?? 'Loading terrain from Python…'}</div>
+        <div className="flex h-full items-center justify-center text-zinc-200/80">{loadError ?? (DEMO_FORCED ? 'Loading demo data…' : 'Loading terrain from Python…')}</div>
       )}
 
       {mobile ? <MobileDock conn={conn} status={status} /> : hidden ? (
@@ -251,7 +263,7 @@ export default function App() {
             </div>
             <TabBar items={LEFT} value={leftTab} onPick={setLeftTab} />
             <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
-              {leftTab === 'run' && <Controls />}
+              {leftTab === 'run' && (demoOn ? <DemoControls /> : <Controls />)}
               {leftTab === 'stats' && <Hud />}
               {leftTab === 'view' && <ViewPanel />}
             </div>
@@ -259,7 +271,7 @@ export default function App() {
 
           {/* right dock: one panel, tabbed */}
           <div className="panel pointer-events-auto absolute bottom-4 right-4 top-4 flex w-[400px] max-w-[42vw] flex-col px-3 py-2.5">
-            <div className="mb-2"><TabBar items={RIGHT} value={tab} onPick={(id) => setData({ tab: id })} /></div>
+            <div className="mb-2"><TabBar items={rightTabs} value={tab} onPick={(id) => setData({ tab: id })} /></div>
             <div className="min-h-0 flex-1 overflow-y-auto pr-1">
               {tab === 'charts' && <Charts />}
               {tab === 'network' && <NetworkViz />}
@@ -270,6 +282,7 @@ export default function App() {
         </>
       )}
 
+      <DemoBanner />
       <Toasts mobile={mobile} />
     </div>
   )

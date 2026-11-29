@@ -3,6 +3,10 @@ import { useApp } from './store'
 import type { EpisodeRec, UpdateMetrics } from './types'
 
 let ws: WebSocket | null = null
+let enabled = true
+/** Demo mode plugs in here so the normal UI keeps "sending commands" without a backend. */
+export const hooks: { demoSend: ((cmd: Record<string, unknown>) => void) | null } = { demoSend: null }
+export function disconnect() { enabled = false; ws?.close() }
 let retry = 1000
 let pendingEps: EpisodeRec[] = []
 let pendingUpd: UpdateMetrics[] = []
@@ -27,6 +31,7 @@ function flush() {
 function schedule() { if (flushTimer == null) flushTimer = window.setTimeout(flush, 400) }
 
 export function send(cmd: Record<string, unknown>) {
+  if (hooks.demoSend) return hooks.demoSend(cmd)
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(cmd))
 }
 
@@ -81,6 +86,7 @@ function onMessage(m: any) {
 }
 
 export function connect() {
+  if (!enabled) return
   if (ws && ws.readyState <= WebSocket.OPEN) return // StrictMode double-mount guard
   const proto = location.protocol === 'https:' ? 'wss' : 'ws'
   set({ conn: 'connecting' })
@@ -88,6 +94,7 @@ export function connect() {
   ws.onopen = () => { retry = 1000; set({ conn: 'connected' }) }
   ws.onmessage = (e) => { try { onMessage(JSON.parse(e.data)) } catch { /* ignore malformed */ } }
   ws.onclose = () => {
+    if (!enabled) return
     set({ conn: 'disconnected' })
     setTimeout(connect, retry)
     retry = Math.min(5000, retry * 1.6)

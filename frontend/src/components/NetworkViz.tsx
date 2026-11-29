@@ -43,7 +43,7 @@ export default function NetworkViz() {
       ctx.clearRect(0, 0, W, H)
       const f = live.latest
       const viz = live.viz
-      const obs = f?.obs
+      const obs = live.demoObs ?? f?.obs
       const colW = 34
       const top = 22, bottom = 14
       const hh = H - top - bottom
@@ -143,7 +143,7 @@ function ObsList() {
   useEffect(() => {
     const id = window.setInterval(() => {
       const el = ref.current
-      const o = live.latest?.obs
+      const o = live.demoObs ?? live.latest?.obs
       if (!el || !o) return
       const bars = el.querySelectorAll<HTMLElement>('[data-i]')
       bars.forEach((b) => {

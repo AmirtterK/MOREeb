@@ -1,4 +1,5 @@
 import { useApp } from '../store'
+import { live } from '../live'
 
 const f = (v: number | null | undefined, d = 1, unit = '') => (v == null || !Number.isFinite(v) ? '—' : `${v.toFixed(d)}${unit}`)
 
@@ -30,7 +31,7 @@ export default function Hud() {
       <div className="mb-2 flex items-center gap-2">
         <span className={`h-2.5 w-2.5 rounded-full ${STATUS_COLOR[status] ?? 'bg-zinc-500'}`} />
         <span className="font-semibold uppercase tracking-wide">{status}{status === 'evaluating' && evalLabel ? ` · ${evalLabel}` : ''}</span>
-        <span className="ml-auto text-[10px] text-zinc-100/50">{conn === 'connected' ? 'backend connected' : conn}</span>
+        <span className="ml-auto text-[10px] text-zinc-100/50">{conn === 'connected' ? (live.demo ? 'recorded demo' : 'backend connected') : conn}</span>
       </div>
       {!s ? (
         <div className="text-zinc-100/60">Waiting for the Python backend…</div>

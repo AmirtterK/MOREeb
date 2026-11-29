@@ -17,6 +17,10 @@ export const live = {
   viz: null as Viz | null,
   /** Latest network weights snapshot sent by the backend (Network tab). */
   weights: null as any,
+  /** Demo mode: the observation the recorded policy saw at the current replay time, and the weight-change history. */
+  demo: false,
+  demoObs: null as number[] | null,
+  demoHist: null as { u: number; a: number[]; c: number[] }[] | null,
   trail: [] as number[],
   trailEp: 0,
   slip: [] as { t: number; s: number; thr: number }[],

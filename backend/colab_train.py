@@ -64,7 +64,9 @@ def frame_of(env: MoreebEnv) -> np.ndarray:
 
 def weights_of(policy) -> dict:
     mats = lambda body, out: [np.round(l.weight.detach().cpu().numpy(), 3).tolist() for l in [*body, out]]
-    return {"actor": mats(policy.actor_body, policy.actor_out), "critic": mats(policy.critic_body, policy.critic_out)}
+    bias = lambda body, out: [np.round(l.bias.detach().cpu().numpy(), 3).tolist() for l in [*body, out]]
+    return {"actor": mats(policy.actor_body, policy.actor_out), "critic": mats(policy.critic_body, policy.critic_out),
+            "actor_b": bias(policy.actor_body, policy.actor_out), "critic_b": bias(policy.critic_body, policy.critic_out)}
 
 
 def layer_snapshot(policy) -> dict:
