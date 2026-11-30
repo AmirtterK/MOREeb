@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { live } from '../live'
-import { fastestRun, jumpMilestone, playRun, seek, setPlaying, setSpeed, startTour, stopTour, useDemo, userPlayRun } from '../demo'
+import { fastestRun, jumpMilestone, seek, setPlaying, setSpeed, startTour, stopTour, useDemo, userPlayRun } from '../demo'
 
 const Btn = ({ children, onClick, disabled, tone = 'default', active }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; tone?: 'default' | 'go'; active?: boolean }) => (
   <button
@@ -76,13 +76,13 @@ export default function DemoControls() {
       <div>
         <div className="mb-1 text-[11px] uppercase tracking-wider text-zinc-200/70">Watch the truck</div>
         <div className="mb-1 text-[11px] text-zinc-100/70">
-          Snapshot: <span className="text-zinc-100">{u.milestones[u.ms]?.label ?? '—'}</span> (deterministic policy, no exploration noise)
+          Snapshot: <span className="text-zinc-100">{u.milestones[u.ms]?.label ?? '—'}</span> (deterministic policy, no exploration noise). The truck follows the timeline: it drives the snapshot at that point.
         </div>
         <div className="flex flex-wrap gap-1.5">
           {[0, 1, 2].map((j) => (
             <Btn key={j} active={!!r && u.run === j && !!u.runInfo} onClick={() => userPlayRun(u.ms, j)}>Start x = {['0', '−8', '+8'][j]}</Btn>
           ))}
-          <Btn disabled={!best} onClick={() => { stopTour(); if (best) playRun(best[0], best[1]) }}>Fastest run</Btn>
+          <Btn disabled={!best} onClick={() => { if (best) userPlayRun(best[0], best[1]) }}>Fastest run</Btn>
         </div>
         {u.runInfo && <div className="mt-1.5 text-[11px] text-zinc-100/80">This run: the truck {u.runInfo}.</div>}
         {r && u.runInfo && (

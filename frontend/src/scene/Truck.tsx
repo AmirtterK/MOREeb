@@ -15,7 +15,7 @@ import type { VehicleConfig, VehicleState } from '../types'
  * here feeds back into the simulation.
  */
 
-const MODEL_URL = '/models/hilux.glb'
+const MODEL_URL = 'models/hilux.glb' // relative, so it also works when hosted in a sub-folder
 const UP = new THREE.Vector3(0, 1, 0)
 const WHEEL_NAMES = ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'] // same order as the physics mounts
 

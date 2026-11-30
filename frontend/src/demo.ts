@@ -44,6 +44,10 @@ let token = 0
 let lastApply = 0
 let baseY = 0
 let summitZ = 190
+/** The truck always drives the snapshot at the timeline position (and loops it) unless the person picked a specific run. */
+let follow = true
+let curSummary: Record<string, any> | null = null
+let loopTimer = 0
 
 const app = () => useApp.getState()
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
@@ -99,7 +103,7 @@ function selectNet(i: number) {
 function applyCursor(steps: number, force = false) {
   if (!D) return
   const now = performance.now()
-  if (!force && now - lastApply < 140) return
+  if (!force && now - lastApply < (useDemo.getState().speed >= 4 ? 600 : 300)) return // charts redraw on every update, so keep this gentle
   lastApply = now
   const d = D
   const eps = d.episodes.slice(0, upperBound(d.episodes, (e) => e.step, steps))
@@ -118,8 +122,8 @@ function applyCursor(steps: number, force = false) {
     status, mode: 'train', total_steps: Math.round(steps), target_steps: d.meta.total_steps, episodes: eps.length, updates: upd.length,
     train_seconds: wall, env_steps_per_sec: d.meta.total_steps / d.meta.train_seconds, sim_speed: 0, sim_realtime: 0,
     eps_per_min: wall > 0 ? eps.length / (wall / 60) : 0, episode: eps.length + 1,
-    ep_reward: prev?.ep_reward ?? 0, ep_steps: 0, ep_time: prev?.ep_time ?? 0,
-    elev: prev?.elev ?? 0, max_elev_now: prev?.max_elev_now ?? 0, dist: prev?.dist ?? 0, speed: prev?.speed ?? 0, slip: 0,
+    ep_reward: prev?.ep_reward ?? NaN, ep_steps: 0, ep_time: prev?.ep_time ?? 0,
+    elev: prev?.elev ?? 0, max_elev_now: prev?.max_elev_now ?? 0, dist: prev?.dist ?? 0, speed: prev?.speed ?? 0, slip: prev?.slip ?? NaN,
     best_reward: eps.length ? Math.max(...eps.map((e) => e.reward)) : null,
     best_elev: eps.length ? Math.max(...eps.map((e) => e.max_elev)) : 0,
     best_time: wins.length ? Math.min(...wins.map((e) => e.time)) : null,
@@ -137,9 +141,12 @@ function setSteps(steps: number, force = true) {
   const s = clamp(steps, 0, total)
   ui({ steps: s })
   applyCursor(s, force)
-  if (!runActive && !useDemo.getState().tour) {
+  if (!useDemo.getState().tour) {
     const idx = Math.max(0, upperBound(D!.milestones, (m) => m.steps, s) - 1)
-    if (idx !== netIdx) { selectNet(idx); ui({ ms: idx }) }
+    if (idx !== netIdx && (follow || !runActive)) {
+      if (follow) playRun(idx, 0)
+      else { selectNet(idx); ui({ ms: idx }); curRun = null; live.demoObs = null; live.viz = null }
+    }
   }
 }
 
@@ -149,6 +156,7 @@ export function stopTour() {
 }
 export function setPlaying(on: boolean) {
   stopTour()
+  if (on) follow = true
   const u = useDemo.getState()
   if (on && u.steps >= u.total) setSteps(0)
   ui({ playing: on })
@@ -157,15 +165,16 @@ export function setPlaying(on: boolean) {
 export function setSpeed(s: number) { ui({ speed: s }) }
 export function seek(frac: number) {
   stopTour()
+  follow = true
   const total = useDemo.getState().total
   ui({ playing: false })
   setSteps(frac * total)
 }
 export function jumpMilestone(i: number) {
   stopTour()
+  follow = true
   ui({ playing: false })
-  selectNet(i)
-  ui({ ms: i })
+  playRun(i, 0)
   setSteps(D!.milestones[i].steps)
 }
 
@@ -189,11 +198,12 @@ export function playRun(msIdx: number, runIdx: number) {
   curRun = run
   runActive = true
   baseY = run.frames[0][2]
+  curSummary = run.summary
   live.trail = []
   live.replay = { frames: run.frames, dt: run.stride_dt, clock: 0, playing: true, speed: 1, ep: 0, lastWall: performance.now() }
   ui({ ms: msIdx, run: runIdx, runInfo: describeRun(run) })
 }
-export function userPlayRun(msIdx: number, runIdx: number) { stopTour(); playRun(msIdx, runIdx) }
+export function userPlayRun(msIdx: number, runIdx: number) { stopTour(); follow = false; clearTimeout(loopTimer); playRun(msIdx, runIdx) }
 
 export function fastestRun(): [number, number] | null {
   if (!D) return null
@@ -206,10 +216,10 @@ export function fastestRun(): [number, number] | null {
 /** ~15 Hz: network activations and HUD numbers for the replay that is on screen, and end-of-run detection. */
 function vizTick() {
   const r = live.replay
-  if (!r || !curRun || !D) return
+  if (!r || !D) return
   const n = r.frames.length
   const i = clamp(Math.floor(r.clock / r.dt), 0, n - 1)
-  const obs = curRun.obs[i]
+  const obs = curRun?.obs[i]
   if (obs) {
     live.demoObs = obs
     const m = D.milestones[netIdx].weights
@@ -223,9 +233,24 @@ function vizTick() {
   const prev = app().stats
   if (prev) {
     const sp = i > 0 ? Math.hypot(f[1] - g[1], f[3] - g[3]) / r.dt : 0
-    app().setData({ stats: { ...prev, elev: f[2] - baseY, dist: summitZ - f[3], speed: sp, ep_time: f[0] } })
+    const done = r.clock >= (n - 1) * r.dt - 1e-6
+    const reward = done && curSummary ? Number(curSummary.reward) : NaN // only known once the run has finished
+    const slip = done && curSummary ? Number(curSummary.mean_slip) : NaN
+    const elev = f[2] - baseY, dist = summitZ - f[3]
+    // skip the store update (and every re-render it causes) when nothing on screen would change
+    if (!(Object.is(prev.elev, elev) && Object.is(prev.dist, dist) && Object.is(prev.speed, sp) && Object.is(prev.ep_reward, reward) && Object.is(prev.slip, slip))) {
+      app().setData({ stats: { ...prev, elev, dist, speed: sp, ep_time: f[0], ep_reward: reward, slip } })
+    }
   }
-  if (runActive && !r.playing && r.clock >= (n - 1) * r.dt - 1e-6) runActive = false
+  if (runActive && !r.playing && r.clock >= (n - 1) * r.dt - 1e-6) {
+    runActive = false
+    // keep the truck driving the snapshot that the timeline is at
+    if (follow && !useDemo.getState().tour) {
+      clearTimeout(loopTimer)
+      const ms = netIdx, ri = useDemo.getState().run
+      loopTimer = window.setTimeout(() => { if (follow && !runActive && !useDemo.getState().tour && netIdx === ms) playRun(ms, ri) }, 1000)
+    }
+  }
 }
 
 // ---------------------------------------------------------------- guided tour
@@ -294,17 +319,21 @@ function demoCommand(cmd: Record<string, unknown>) {
     }
     curRun = null
     runActive = false
+    curSummary = r.summary
+    baseY = r.frames[0][2]
     live.demoObs = null
     live.viz = null
     ui({ runInfo: null })
     live.replay = { frames: r.frames, dt: r.stride_dt, clock: 0, playing: true, speed: 1, ep, lastWall: performance.now() }
   } else if (cmd.cmd === 'get_paths') {
+    // Only touch the store when something was added: Episodes re-asks whenever paths changes, so an unconditional update loops forever.
     const cur = { ...app().paths }
+    let changed = false
     for (const id of (cmd.ids as number[]) ?? []) {
       const r = D.trainReplays[String(id)]
-      if (r) cur[id] = r.frames.map((f) => [f[1], f[2], f[3]])
+      if (r && !cur[id]) { cur[id] = r.frames.map((f) => [f[1], f[2], f[3]]); changed = true }
     }
-    app().setData({ paths: cur })
+    if (changed) app().setData({ paths: cur })
   }
 }
 
@@ -327,7 +356,7 @@ async function load(): Promise<boolean> {
       evals: (evals as any[]).map((e) => ({ ...e, episodes: e.at_episode })),
       feedback, milestones, trainReplays,
     }
-    summitZ = terrain.summit?.[2] ?? 190
+    summitZ = terrain.summit?.[2] ?? meta.env.summit_z ?? 190
     const config: Config = {
       env: meta.env, vehicle, reward: meta.reward, ppo: meta.ppo, arch: meta.arch, algorithm: 'PPO',
       obs_labels: meta.obs_labels, obs_groups: meta.obs_groups, speeds: [1, 2, 4, 8],
@@ -340,16 +369,19 @@ async function load(): Promise<boolean> {
       active: true, loading: false, total: meta.total_steps, steps: meta.total_steps, playing: false, speed: 1,
       milestones: D.milestones.map((m) => ({ label: m.label, steps: m.steps })), totalEpisodes: meta.episodes, totalUpdates: meta.updates,
       trainSeconds: meta.train_seconds, bestTime: Number.isFinite(bestWin) ? bestWin : null,
-      caption: 'Recorded demo of a real PPO training run. Press “Guided tour”, or drag the timeline.',
+      caption: 'Recorded demo of a real PPO training run. The truck is driving the final trained policy. Press “Guided tour”, or drag the timeline.',
     })
     app().setData({
       terrain, vehicleCfg: vehicle, vehicle: preview, config, loadError: null, conn: 'connected', checkpoints: [],
       tab: 'charts', showGhosts: true,
     })
     const last = D.milestones.length - 1
-    selectNet(last)
-    ui({ ms: last })
     applyCursor(meta.total_steps, true)
+    // start on the final trained policy driving its fastest recorded run
+    const fast = fastestRun()
+    follow = true
+    if (fast && fast[0] === last) playRun(last, fast[1])
+    else playRun(last, 0)
     // timeline playback: the whole run takes ~75 s at 1x
     window.setInterval(() => {
       const u = useDemo.getState()

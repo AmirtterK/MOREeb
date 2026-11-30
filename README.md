@@ -14,12 +14,35 @@ through trial and error. **Python runs the real physics + PPO training; the brow
 | 3 | Reinforcement learning (PPO) | ✅ done — summit reached in deterministic evals, but training is unstable afterwards (see below) |
 | 4 | Live communication (FastAPI + WebSockets) | ✅ done (tested over a real WebSocket) |
 | 5 | Frontend visualization | ✅ built, type-checked and smoke-tested over the real WebSocket — **your visual check pending** |
-| 6 | Advanced features | ⏳ not started |
-| 7 | Polish & deployment | ⏳ not started |
+| 6 | Advanced features | ✅ corridor-speed physics + record-time reward, node-graph network viewer, recorded demo mode |
+| 7 | Polish & deployment | ⏳ in progress: static demo done on the `demo` branch; Oracle VM backend deployment planned for `main` |
 
 _This table is updated at the end of every phase._
 
 ---
+
+## Current state (v3, 29/11/2026)
+
+Physics (tuned like a Moreeb competition car): drive torque 1910 Nm per wheel, wheel-speed limit 139 rad/s, tyre grip x1.2.
+Plain sand base friction 0.52 plus a firm "green corridor" (+0.32) so the corridor is the faster line.
+Reward: climb + progress, a summit bonus of 100, and a time bonus of up to 60 that is full at a 14 s summit and zero at 40 s.
+The policy sees 37 inputs, including the stuck timer, the episode timer and where the green line is.
+
+Known result: in a recorded 800k-step run the agent reaches the summit in about 17.9-21.3 s, but it does **not** stay on the
+green line (its runs end about 14 m to the side of it at the summit), so the corridor is not yet the clearly best route. Not fixed yet.
+
+## Recorded demo mode (no backend)
+
+The `demo` branch can play back a real, recorded training run with no Python backend (`frontend/public/demo/*.json`):
+a training timeline, nine policy snapshots with deterministic truck replays, a guided tour, and the Network tab running
+the saved weights.
+
+- Dev: open `http://localhost:5173/?demo` (the app also falls back to the demo automatically if the backend is unreachable).
+- Static build: `cd frontend` then `npm run build:demo`, and host `dist/` anywhere (paths are relative).
+- Make new data: run `colab/MOREeb_demo_training.ipynb` in Google Colab (or `python backend/colab_train.py --steps 800000
+  --out demo_export` locally), then copy the exported `meta`, `episodes`, `updates`, `evals`, `feedback`, `milestones` and
+  `train_replays` json files into `frontend/public/demo/`. `terrain`, `vehicle` and `preview` come from the running backend
+  (`/api/terrain`, `/api/vehicle`, `/api/preview`).
 
 ## Layout
 
@@ -131,7 +154,7 @@ Headless training only: `cd backend` then `.venv\Scripts\python train.py --steps
 
 ---
 
-## Restore note (28/11/2026)
+## Restore note (28/11/2026) - historical, the numbers below are no longer current (see "Current state")
 
 The hill, physics and training settings were **restored to the original first build** (commit `02517f8`): 60 m dune,
 steepest section about 28 deg, summit flag at z = 192, 2600 Nm per-wheel drive torque, PPO defaults (lr 3e-4, 2048 steps).

@@ -122,7 +122,7 @@ export default function Scene({ getState }: { getState: () => VehicleState | nul
   const [dpr, setDpr] = useState(1.25)
   return (
     <Canvas shadows camera={{ position: [35, 14, -28], fov: 50, near: 0.5, far: 6000 }} dpr={dpr} gl={{ powerPreference: 'high-performance', antialias: dpr <= 1.5 }}>
-      <PerformanceMonitor onDecline={() => setDpr((d) => Math.max(0.75, d - 0.25))} onIncline={() => setDpr((d) => Math.min(1.5, d + 0.25))} />
+      <PerformanceMonitor flipflops={3} onFallback={() => setDpr(1)} onDecline={() => setDpr((d) => Math.max(0.75, d - 0.25))} onIncline={() => setDpr((d) => Math.min(1.5, d + 0.25))} />
       <color attach="background" args={['#e9c99b']} />
       <fog attach="fog" args={['#eacb9d', 220, 2600]} />
       <Sky distance={450000} sunPosition={[90, 120, -60]} turbidity={9} rayleigh={1.6} mieCoefficient={0.012} mieDirectionalG={0.85} />

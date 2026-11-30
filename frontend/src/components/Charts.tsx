@@ -5,6 +5,7 @@ import {
   type ChartData, type ChartOptions,
 } from 'chart.js'
 import { useApp } from '../store'
+import { live } from '../live'
 
 ChartJS.register(LinearScale, CategoryScale, PointElement, LineElement, Tooltip, Legend)
 
@@ -61,16 +62,18 @@ const fromPrev = (axis: 'x' | 'y') => (ctx: any) => {
 }
 
 function makeOptions(xLabel: string | undefined, multi: boolean, xKey: string): ChartOptions<'line'> {
+  // Demo playback feeds ten charts several times a second: tweening them would keep ten canvases redrawing at 60 fps.
+  const still = live.demo
   return {
     responsive: true,
     maintainAspectRatio: false,
     parsing: false,
     normalized: true,
-    animation: { duration: ANIM_MS, easing: 'easeOutCubic' },
-    animations: {
+    animation: still ? false : { duration: ANIM_MS, easing: 'easeOutCubic' },
+    animations: (still ? undefined : {
       x: { type: 'number', easing: 'linear', duration: ANIM_MS, from: fromPrev('x') },
       y: { type: 'number', easing: 'linear', duration: ANIM_MS, from: fromPrev('y') },
-    } as any,
+    }) as any,
     transitions: { active: { animation: { duration: 0 } } },
     interaction: { mode: 'nearest', axis: 'x', intersect: false },
     elements: { point: { radius: 0, hoverRadius: 3 }, line: { borderWidth: 1.5 } },
@@ -126,7 +129,7 @@ const Chart = memo(function Chart({ lines, xKey, xLabel }: { lines: Line1[]; xKe
   if (lines.every((l) => l.pts.length < 2)) {
     return <div className="flex h-full items-center justify-center text-[11px] text-zinc-100/40">No data yet - start training.</div>
   }
-  return <Line data={data as any} options={options} />
+  return <Line data={data as any} options={options} updateMode={live.demo ? 'none' : undefined} />
 })
 
 export default function Charts() {
