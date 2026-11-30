@@ -5,7 +5,7 @@ import type { EpisodeRec, UpdateMetrics } from './types'
 let ws: WebSocket | null = null
 let enabled = true
 /** Demo mode plugs in here so the normal UI keeps "sending commands" without a backend. */
-export const hooks: { demoSend: ((cmd: Record<string, unknown>) => void) | null } = { demoSend: null }
+export const hooks: { demoSend: ((cmd: Record<string, unknown>) => void) | null; demoStop: (() => void) | null } = { demoSend: null, demoStop: null }
 export function disconnect() { enabled = false; ws?.close() }
 let retry = 1000
 let pendingEps: EpisodeRec[] = []
@@ -40,7 +40,7 @@ export function playReplay(ep: number) {
   set({ replayEp: ep, replayNote: null })
   send({ cmd: 'get_replay', episode: ep })
 }
-export function stopReplay() { live.replay = null; set({ replayEp: null, replayNote: null }) }
+export function stopReplay() { live.replay = null; set({ replayEp: null, replayNote: null }); hooks.demoStop?.() }
 
 function onMessage(m: any) {
   switch (m.type) {

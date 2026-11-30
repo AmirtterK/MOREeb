@@ -222,7 +222,7 @@ function drawGraph(cv: HTMLCanvasElement, net: NetKey, view: GraphView) {
     ctx.fillText('mean |\u0394weight| per PPO update', cx0, cy0 - 5)
     const hh = live.demoHist ?? hist
     if (hh.length < 2) {
-      ctx.fillText('collecting updates\u2026 (press Start and let it train)', cx0 + 8, cy0 + ch / 2 + 3)
+      ctx.fillText((live.demo ? 'drag the timeline forward to see the weights change' : 'collecting updates\u2026 (press Start and let it train)'), cx0 + 8, cy0 + ch / 2 + 3)
     } else {
       const series = hh.map((h) => (net === 'actor' ? h.a : h.c))
       let mx = 1e-9

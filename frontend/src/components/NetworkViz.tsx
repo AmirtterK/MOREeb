@@ -98,7 +98,7 @@ export default function NetworkViz() {
     return () => cancelAnimationFrame(raf)
   }, [cfg])
 
-  if (!cfg) return <div className="p-3 text-xs text-zinc-100/50">Waiting for the backend…</div>
+  if (!cfg) return <div className="p-3 text-xs text-zinc-100/50">{live.demo ? 'Loading the recording…' : 'Waiting for the backend…'}</div>
   const a = cfg.arch
   return (
     <div className="flex flex-col gap-2 pb-2">
@@ -119,8 +119,9 @@ export default function NetworkViz() {
       </div>
       {mode === 'compact' ? <canvas ref={ref} className="h-[330px] w-full rounded-lg bg-black/30" /> : <NetworkGraph net={netSel} view={mode} />}
       <div className="px-1 text-[11px] leading-5 text-zinc-100/70">
-        Live activations of the networks the truck is being driven by, sampled from the Python policy at each streamed frame
-        ({status === 'training' || status === 'evaluating' ? 'updating now' : 'last frame shown'}).
+        {live.demo
+          ? 'Activations of the saved network for the snapshot the truck is driving, computed from the observations it saw at this moment of the run.'
+          : `Live activations of the networks the truck is being driven by, sampled from the Python policy at each streamed frame (${status === 'training' || status === 'evaluating' ? 'updating now' : 'last frame shown'}).`}
         <span className="mx-1 inline-block h-2 w-3 align-middle" style={{ background: 'rgb(240,240,240)' }} /> positive
         <span className="mx-1 inline-block h-2 w-3 align-middle" style={{ background: 'rgb(70,150,255)' }} /> negative.
       </div>

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { live } from './live'
+import { live, tickReplay } from './live'
 import { useApp } from './store'
 import { hooks } from './ws'
 import { setReference } from './components/NetworkGraph'
@@ -48,6 +48,10 @@ let summitZ = 190
 let follow = true
 let curSummary: Record<string, any> | null = null
 let loopTimer = 0
+/** The person pressed Pause: the truck holds still too, until Play / a new run / the tour. */
+let frozen = false
+let trailFor: number[][] | null = null
+let trailN = 0
 
 const app = () => useApp.getState()
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
@@ -160,19 +164,28 @@ export function stopTour() {
 }
 export function setPlaying(on: boolean) {
   stopTour()
+  frozen = !on
   if (on) follow = true
   const u = useDemo.getState()
   if (on && u.steps >= u.total) setSteps(0)
   ui({ playing: on })
   applyCursor(useDemo.getState().steps, true)
+  // Pause / Play drives the truck as well, not just the charts
+  const r = live.replay
+  if (r) {
+    const end = (r.frames.length - 1) * r.dt
+    if (!on) { r.playing = false; clearTimeout(loopTimer) }
+    else if (r.clock >= end - 1e-6) { if (curRun) playRun(netIdx, useDemo.getState().run); else { r.clock = 0; r.playing = true; r.lastWall = performance.now() } }
+    else { r.playing = true; r.lastWall = performance.now() }
+  }
 }
 export function setSpeed(s: number) {
   ui({ speed: s })
-  const r = live.replay
-  if (r && curRun && r.frames === curRun.frames) r.speed = s // the truck run on screen speeds up with the timeline
+  if (live.replay) live.replay.speed = s // whatever the truck is replaying speeds up with the timeline
 }
 export function seek(frac: number) {
   stopTour()
+  frozen = false
   follow = true
   const total = useDemo.getState().total
   ui({ playing: false })
@@ -180,6 +193,7 @@ export function seek(frac: number) {
 }
 export function jumpMilestone(i: number) {
   stopTour()
+  frozen = false
   follow = true
   ui({ playing: false })
   playRun(i, 0)
@@ -208,10 +222,12 @@ export function playRun(msIdx: number, runIdx: number) {
   baseY = run.frames[0][2]
   curSummary = run.summary
   live.trail = []
-  live.replay = { frames: run.frames, dt: run.stride_dt, clock: 0, playing: true, speed: spd(), ep: 0, lastWall: performance.now() }
+  live.replay = { frames: run.frames, dt: run.stride_dt, clock: 0, playing: !frozen, speed: spd(), ep: 0, lastWall: performance.now() }
   ui({ ms: msIdx, run: runIdx, runInfo: describeRun(run) })
 }
-export function userPlayRun(msIdx: number, runIdx: number) { stopTour(); follow = false; clearTimeout(loopTimer); playRun(msIdx, runIdx) }
+/** Back from an Episodes replay: put the demo truck back on the run the timeline is at. */
+export function resumeAfterReplay() { if (!D) return; frozen = false; follow = true; playRun(netIdx, useDemo.getState().run) }
+export function userPlayRun(msIdx: number, runIdx: number) { stopTour(); frozen = false; follow = false; clearTimeout(loopTimer); playRun(msIdx, runIdx) }
 
 export function fastestRun(): [number, number] | null {
   if (!D) return null
@@ -223,6 +239,7 @@ export function fastestRun(): [number, number] | null {
 
 /** ~15 Hz: network activations and HUD numbers for the replay that is on screen, and end-of-run detection. */
 function vizTick() {
+  tickReplay() // advance the replay clock even if the 3D view is busy, so numbers, trail and network never lag the truck
   const r = live.replay
   if (!r || !D) return
   const n = r.frames.length
@@ -236,6 +253,13 @@ function vizTick() {
       const c = mlp(m.critic, m.critic_b, obs)
       live.viz = { a: a.hid, c: c.hid, mean: a.out, value: c.out[0] }
     }
+  }
+  // the yellow trail is the path driven so far in the run on screen
+  if (trailFor !== r.frames || i + 1 < trailN) { live.trail = []; trailFor = r.frames; trailN = 0 }
+  if (i + 1 > trailN) {
+    for (let k = trailN; k <= i && live.trail.length < 11997; k++) live.trail.push(r.frames[k][1], r.frames[k][2] + 0.4, r.frames[k][3])
+    trailN = i + 1
+    live.frameAt = performance.now()
   }
   const f = r.frames[i], g = r.frames[Math.max(0, i - 1)]
   const prev = app().stats
@@ -271,6 +295,7 @@ async function runTour() {
   const labels = D.milestones.map((m) => m.label)
   const want = ['untrained', '5% of training', '10% of training', '35% of training', 'final']
   const stops = want.map((w) => labels.indexOf(w)).filter((i) => i >= 0)
+  frozen = false
   ui({ tour: true, playing: false, caption: intro })
   setSteps(0)
   selectNet(0)
@@ -333,7 +358,7 @@ function demoCommand(cmd: Record<string, unknown>) {
     live.demoObs = null
     live.viz = null
     ui({ runInfo: null })
-    live.replay = { frames: r.frames, dt: r.stride_dt, clock: 0, playing: true, speed: 1, ep, lastWall: performance.now() }
+    live.replay = { frames: r.frames, dt: r.stride_dt, clock: 0, playing: true, speed: spd(), ep, lastWall: performance.now() }
   } else if (cmd.cmd === 'get_paths') {
     // Only touch the store when something was added: Episodes re-asks whenever paths changes, so an unconditional update loops forever.
     const cur = { ...app().paths }
@@ -371,7 +396,9 @@ async function load(): Promise<boolean> {
       obs_labels: meta.obs_labels, obs_groups: meta.obs_groups, speeds: [1, 2, 4, 8],
     }
     live.demo = true
+    ;(window as any).__moreeb = { live, useDemo, useApp } // handy for tests and for poking around in the console
     hooks.demoSend = demoCommand
+    hooks.demoStop = resumeAfterReplay
     setReference({ actor: D.milestones[0].weights.actor, critic: D.milestones[0].weights.critic, updates: D.milestones[0].update })
     const bestWin = Math.min(...eps.filter((e) => e.success).map((e) => e.time))
     ui({

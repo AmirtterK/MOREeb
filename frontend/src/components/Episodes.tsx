@@ -31,10 +31,10 @@ function ReplayBar() {
           </div>
           <div className="flex items-center gap-1.5">
             <button className="rounded bg-white/10 px-2 py-0.5 hover:bg-white/20" onClick={() => { r.playing = !r.playing; if (r.clock >= total) r.clock = 0 }}>{r.playing ? 'Pause' : 'Play'}</button>
-            {[0.25, 0.5, 1, 2].map((sp) => (
+            {[0.25, 0.5, 1, 2, 4, 8].map((sp) => (
               <button key={sp} className={`rounded px-1.5 py-0.5 ${r.speed === sp ? 'bg-sky-400 text-black' : 'bg-white/10 hover:bg-white/20'}`} onClick={() => { r.speed = sp }}>{sp}x</button>
             ))}
-            <button className="ml-auto rounded bg-white/10 px-2 py-0.5 hover:bg-white/20" onClick={stopReplay}>Back to live</button>
+            <button className="ml-auto rounded bg-white/10 px-2 py-0.5 hover:bg-white/20" onClick={stopReplay}>{live.demo ? 'Back to the truck' : 'Back to live'}</button>
           </div>
           <input type="range" className="mt-1.5 w-full" min={0} max={Math.max(0.01, total)} step={0.01} value={r.clock}
             onChange={(e) => { r.clock = Number(e.target.value); r.playing = false }} />
