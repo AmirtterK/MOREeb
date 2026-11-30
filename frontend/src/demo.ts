@@ -52,6 +52,10 @@ let loopTimer = 0
 const app = () => useApp.getState()
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+/** Playback speed: drives the timeline AND the truck replay, so 8x really is 8x everywhere. */
+const spd = () => useDemo.getState().speed
+/** Sleep that shrinks with playback speed (tour pauses). */
+const tsleep = (ms: number) => sleep(ms / spd())
 
 /** Number of leading items whose key is <= v (arrays are sorted by key). */
 function upperBound<T>(arr: T[], key: (x: T) => number, v: number) {
@@ -162,7 +166,11 @@ export function setPlaying(on: boolean) {
   ui({ playing: on })
   applyCursor(useDemo.getState().steps, true)
 }
-export function setSpeed(s: number) { ui({ speed: s }) }
+export function setSpeed(s: number) {
+  ui({ speed: s })
+  const r = live.replay
+  if (r && curRun && r.frames === curRun.frames) r.speed = s // the truck run on screen speeds up with the timeline
+}
 export function seek(frac: number) {
   stopTour()
   follow = true
@@ -200,7 +208,7 @@ export function playRun(msIdx: number, runIdx: number) {
   baseY = run.frames[0][2]
   curSummary = run.summary
   live.trail = []
-  live.replay = { frames: run.frames, dt: run.stride_dt, clock: 0, playing: true, speed: 1, ep: 0, lastWall: performance.now() }
+  live.replay = { frames: run.frames, dt: run.stride_dt, clock: 0, playing: true, speed: spd(), ep: 0, lastWall: performance.now() }
   ui({ ms: msIdx, run: runIdx, runInfo: describeRun(run) })
 }
 export function userPlayRun(msIdx: number, runIdx: number) { stopTour(); follow = false; clearTimeout(loopTimer); playRun(msIdx, runIdx) }
@@ -248,7 +256,7 @@ function vizTick() {
     if (follow && !useDemo.getState().tour) {
       clearTimeout(loopTimer)
       const ms = netIdx, ri = useDemo.getState().run
-      loopTimer = window.setTimeout(() => { if (follow && !runActive && !useDemo.getState().tour && netIdx === ms) playRun(ms, ri) }, 1000)
+      loopTimer = window.setTimeout(() => { if (follow && !runActive && !useDemo.getState().tour && netIdx === ms) playRun(ms, ri) }, 1000 / spd())
     }
   }
 }
@@ -266,13 +274,14 @@ async function runTour() {
   ui({ tour: true, playing: false, caption: intro })
   setSteps(0)
   selectNet(0)
-  await sleep(4500)
+  playRun(0, 0) // show the untrained truck straight away instead of leaving the old run idling at the summit
+  await tsleep(4500)
   for (let k = 0; k < stops.length && alive(); k++) {
     const idx = stops[k]
     const m = D.milestones[idx]
     // fast-forward the charts to this point of training
     const from = useDemo.getState().steps
-    const dur = k === 0 ? 0 : 2600
+    const dur = k === 0 ? 0 : 2600 / spd()
     const t0 = performance.now()
     while (alive() && dur > 0) {
       const f = clamp((performance.now() - t0) / dur, 0, 1)
@@ -289,12 +298,12 @@ async function runTour() {
       let bt = 1e9
       m.runs.forEach((r, j) => { if (r.summary.success && r.summary.time < bt) { bt = r.summary.time; runIdx = j } })
     }
-    playRun(idx, runIdx)
+    if (k > 0 || runIdx !== 0) playRun(idx, runIdx) // the untrained run is already under way from the intro
     const head = m.steps === 0 ? 'Before any learning' : `After ${m.steps.toLocaleString()} training steps (${m.update} PPO updates)`
     ui({ caption: `${head}, the truck ${describeRun(m.runs[runIdx])}.` })
     while (alive() && runActive) await sleep(200)
     if (!alive()) return
-    await sleep(1200)
+    await tsleep(1200)
   }
   if (!alive()) return
   const best = fastestRun()
