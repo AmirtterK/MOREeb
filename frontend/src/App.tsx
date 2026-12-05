@@ -199,11 +199,12 @@ export default function App() {
   const [mode, setMode] = useState<'checking' | 'live' | 'demo'>(DEMO_FORCED ? 'demo' : 'checking')
   const mobile = useMobile()
 
-  const toDemo = useCallback(async () => {
-    disconnect()
-    setMode('demo')
+  const toDemo = useCallback(async (fromLive = false) => {
+    if (!fromLive) { disconnect(); setMode('demo') }
     const ok = await startDemo()
-    if (!ok) setData({ loadError: 'Could not load the recorded demo (frontend/public/demo).' })
+    if (ok) { if (fromLive) { disconnect(); setMode('demo') }; return }
+    // When the backend is also what serves this page, its recording went away with it: keep retrying the live connection instead.
+    if (!fromLive) setData({ loadError: 'Could not load the recorded demo (frontend/public/demo).' })
   }, [setData])
 
   // Look for the Python backend first; no backend (a static deployment such as Vercel) means the recorded demo.
@@ -254,11 +255,12 @@ export default function App() {
   const conn = useApp((s) => s.conn)
 
   // The backend dropped and did not come back (stopped, crashed, network gone): after 10 s of that, switch to the recorded demo.
+  const connected = conn === 'connected' // not `conn` itself: it flips between 'disconnected' and 'connecting' on every retry, which would keep resetting the timer
   useEffect(() => {
-    if (mode !== 'live' || conn === 'connected') return
-    const id = window.setTimeout(async () => { if (!(await detectBackend(2))) void toDemo() }, 10000)
-    return () => window.clearTimeout(id)
-  }, [mode, conn, toDemo])
+    if (mode !== 'live' || connected) return
+    const id = window.setInterval(async () => { if (!(await detectBackend(2))) void toDemo(true) }, 10000)
+    return () => window.clearInterval(id)
+  }, [mode, connected, toDemo])
 
   return (
     <div className="relative h-full w-full overflow-hidden">

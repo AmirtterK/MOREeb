@@ -488,6 +488,7 @@ async function load(): Promise<boolean> {
   } catch (err) {
     console.error('demo load failed', err)
     ui({ loading: false })
+    startPromise = null // allow a later retry
     return false
   }
 }
