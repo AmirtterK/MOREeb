@@ -1,5 +1,6 @@
 """Phase 3 verification: PPO mechanics (not 'does it solve the hill' - that is shown by actual training runs)."""
 import numpy as np
+import pytest
 import torch
 
 from moreeb.config import PPOConfig
@@ -65,3 +66,30 @@ def test_hparams_hot_swap():
     ppo = PPO(OBS_DIM, PPOConfig())
     applied = ppo.set_hparams({"lr": 1e-3, "clip": 0.1, "bogus": 5})
     assert applied == {"lr": 1e-3, "clip": 0.1} and ppo.cfg.clip == 0.1
+
+
+def test_learning_rate_schedule_and_rollback_scale():
+    ppo = PPO(OBS_DIM, PPOConfig(lr=1e-3, lr_min_frac=0.1))
+    assert ppo.current_lr() == pytest.approx(1e-3)
+    ppo.progress = 0.5
+    assert ppo.current_lr() == pytest.approx(5e-4)
+    ppo.progress = 1.0
+    assert ppo.current_lr() == pytest.approx(1e-4)  # floored at lr_min_frac
+    ppo.lr_scale = 0.5
+    assert ppo.current_lr() == pytest.approx(5e-5)
+    ppo.cfg.anneal_lr = False
+    assert ppo.current_lr() == pytest.approx(5e-4)
+
+
+def test_update_reports_the_scheduled_learning_rate():
+    ppo = PPO(OBS_DIM, PPOConfig(n_steps=128, batch_size=64, n_epochs=2, lr=1e-3))
+    obs = collect(ppo, MoreebEnv(), 128)
+    ppo.progress = 0.5
+    m = ppo.update(obs, False)
+    assert m["lr"] == pytest.approx(5e-4) and all(g["lr"] == pytest.approx(5e-4) for g in ppo.opt.param_groups)
+
+
+def test_new_hparams_hot_swap_including_bool():
+    ppo = PPO(OBS_DIM, PPOConfig())
+    applied = ppo.set_hparams({"anneal_lr": False, "rollback_drop": 0.5, "rollback_patience": 10})
+    assert applied == {"anneal_lr": False, "rollback_drop": 0.5, "rollback_patience": 10}

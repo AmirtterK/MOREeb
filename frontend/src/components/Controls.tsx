@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useApp } from '../store'
+import { live } from '../live'
 import { send } from '../ws'
 
 const SPEED_LABEL = (s: number) => (s === 0 ? 'Max' : `${s}x`)
@@ -39,11 +40,11 @@ export default function Controls() {
         )}
         <Btn disabled={off || !training} onClick={() => send({ cmd: 'pause' })}>Pause</Btn>
         <Btn disabled={off || !(training || paused)} onClick={() => send({ cmd: 'stop' })}>Stop</Btn>
-        <Btn disabled={off || evaluating} onClick={() => send({ cmd: 'reset_env' })}>Reset env</Btn>
-        <Btn disabled={off} onClick={() => send({ cmd: 'save' })}>Save</Btn>
+        <Btn disabled={off || evaluating} onClick={() => send({ cmd: 'reset_env' })}>{live.demo ? 'Next episode' : 'Reset env'}</Btn>
+        <Btn disabled={off || live.demo} onClick={() => send({ cmd: 'save' })}>Save</Btn>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Btn disabled={off || evaluating || training} onClick={() => send({ cmd: 'evaluate', checkpoint: 'current', episodes: 5 })}>
+        <Btn disabled={off || evaluating || training || live.demo} onClick={() => send({ cmd: 'evaluate', checkpoint: 'current', episodes: 5 })}>
           Evaluate (5 eps, deterministic)
         </Btn>
         {!confirm ? (
@@ -70,7 +71,9 @@ export default function Controls() {
         ))}
       </div>
       <div className="text-[10px] leading-4 text-zinc-100/50">
-        Speed only paces wall-clock playback. Env steps, PPO updates and render frames are counted separately.
+        {live.demo
+          ? 'Recorded session: this plays back a real training run through the same screens as live. Saving, evaluating and changing settings need the live backend; “Next episode” skips ahead, and “Reset training” starts the recording over.'
+          : 'Speed only paces wall-clock playback. Env steps, PPO updates and render frames are counted separately.'}
       </div>
     </div>
   )

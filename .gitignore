@@ -13,3 +13,11 @@ frontend/*.tsbuildinfo
 # Training artifacts (regenerable)
 backend/checkpoints/
 backend/checkpoints_cli/
+
+# Demo recorder output (the installed copy lives in frontend/public/demo)
+backend/demo_export/
+backend/demo_export.zip
+backend/_session/
+
+# browser-test screenshots
+.shots/*.png

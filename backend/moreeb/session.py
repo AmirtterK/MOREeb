@@ -30,8 +30,10 @@ SPEEDS = (1, 2, 5, 10, 0)  # 0 == unthrottled ("max")
 
 
 class TrainingSession:
-    def __init__(self, ckpt_dir: Path, emit):
+    def __init__(self, ckpt_dir: Path, emit, autostart: bool = True):
         self.emit = emit
+        # Optional recorder hook (backend/record_demo.py): called with (frame snapshot, step info, env) after every published step.
+        self.on_frame = None
         self.dir = Path(ckpt_dir)
         self.dir.mkdir(parents=True, exist_ok=True)
         torch.set_num_threads(2)
@@ -47,8 +49,10 @@ class TrainingSession:
         self.seq = 0
         self._shutdown = False
         self._build_training_state()
-        self.thread = threading.Thread(target=self._run, daemon=True, name="trainer")
-        self.thread.start()
+        self.thread = None
+        if autostart:  # the demo recorder drives _train_step itself, on its own thread, with no pacing
+            self.thread = threading.Thread(target=self._run, daemon=True, name="trainer")
+            self.thread.start()
 
     # ------------------------------------------------------------------ state
     def _build_training_state(self):
@@ -70,6 +74,8 @@ class TrainingSession:
         self.best_elev = 0.0
         self.best_time = None  # fastest summit time this run (s)
         self.best_recent = -1e9
+        self.best_recent_ep = 0   # episode count when best.pt was last written
+        self.rollbacks = 0
         self.recent = deque(maxlen=30)
         self.cur_path: list = []
         self.cur_replay: list = []
@@ -184,6 +190,8 @@ class TrainingSession:
         self.seq += 1
         snap["seq"] = self.seq
         self.latest = snap
+        if self.on_frame is not None:
+            self.on_frame(snap, info, env)
 
     # ---------------------------------------------------------------- main loop
     def _run(self):
@@ -367,7 +375,36 @@ class TrainingSession:
             mr = float(np.mean([e["reward"] for e in self.recent]))
             if mr > self.best_recent:
                 self.best_recent = mr
+                self.best_recent_ep = ep
                 self._save_ckpt("best", "best")
+            else:
+                self._maybe_rollback(mr)
+
+    def _maybe_rollback(self, mr: float):
+        """Policy-collapse guard: recent reward far below the best -> restore best.pt and lower the learning rate."""
+        c = self.ppo_cfg
+        if not c.rollback or self.rollbacks >= c.rollback_max or len(self.recent) < self.recent.maxlen:
+            return
+        if self.episodes - self.best_recent_ep < c.rollback_patience:
+            return
+        if self.best_recent <= 0 or mr >= (1.0 - c.rollback_drop) * self.best_recent:
+            return
+        path = self.dir / "best.pt"
+        if not path.exists():
+            return
+        try:
+            ck = load_checkpoint(path)
+            self.ppo.load_state_dict(ck["state"])
+        except Exception:
+            return
+        self.ppo.updates = self.updates  # keep the update counter (and the charts built on it) moving forward
+        self.ppo.lr_scale = max(0.125, self.ppo.lr_scale * c.rollback_lr_decay)
+        self.rollbacks += 1
+        self.recent.clear()
+        self.best_recent_ep = self.episodes
+        self.emit({"type": "notice", "message": (
+            f"Performance collapsed (recent reward {mr:.0f} vs best {self.best_recent:.0f}). Restored the best checkpoint and "
+            f"cut the learning rate to {self.ppo.current_lr():.1e} (rollback {self.rollbacks}/{c.rollback_max}).")})
 
     def _prune_replays(self):
         keep = set(range(1, 31)) | set(range(self.episodes - 150, self.episodes + 1))
@@ -379,6 +416,7 @@ class TrainingSession:
 
     def _do_update(self):
         t = time.perf_counter()
+        self.ppo.progress = min(1.0, self.total_steps / max(1, self.target_steps))
         m = self.ppo.update(self.obs, False)
         self.updates = self.ppo.updates
         m.update(step=self.total_steps, episodes=self.episodes, wall=self.train_seconds)

@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from moreeb.config import PPOConfig
+from moreeb.config import PPOConfig, update_dataclass
 from moreeb.env import MoreebEnv, OBS_DIM
 from moreeb.evaluation import run_eval, summarize_eval, save_checkpoint
 from moreeb.ppo import PPO
@@ -24,11 +24,14 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--eval-every", type=int, default=10, help="updates between deterministic evaluations")
     ap.add_argument("--out", default="checkpoints_cli")
-    ap.add_argument("--n-steps", type=int, default=2048)
+    ap.add_argument("--n-steps", type=int, default=PPOConfig().n_steps)
+    ap.add_argument("--horizon", type=int, default=0, help="steps the learning-rate schedule is spread over (default: --steps)")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a PPOConfig field, e.g. --set lr=1e-4")
     args = ap.parse_args()
 
     torch.set_num_threads(2)
     cfg = PPOConfig(seed=args.seed, n_steps=args.n_steps)
+    update_dataclass(cfg, {k: v for k, v in (kv.split("=", 1) for kv in args.set)})
     env, eval_env = MoreebEnv(), MoreebEnv()
     ppo = PPO(OBS_DIM, cfg)
     out = Path(args.out)
@@ -50,6 +53,7 @@ def main():
                 episodes += 1
                 nobs, _ = env.reset()
             obs = nobs
+        ppo.progress = min(1.0, steps / (args.horizon or args.steps))
         m = ppo.update(obs, False)
         rr = np.mean([e["reward"] for e in recent]); me = np.mean([e["max_elev"] for e in recent])
         sr = np.mean([e["success"] for e in recent])

@@ -64,7 +64,14 @@ class PPO(Algorithm):
         self.ret_rms = RunningMeanStd()
         self._run_ret = 0.0
         self.updates = 0
+        self.progress = 0.0   # fraction of total training done; set by the trainer, drives the LR schedule
+        self.lr_scale = 1.0   # extra multiplier, lowered by the trainer after a rollback
         self._reset_buffer()
+
+    def current_lr(self) -> float:
+        c = self.cfg
+        frac = max(c.lr_min_frac, 1.0 - min(1.0, max(0.0, self.progress))) if c.anneal_lr else 1.0
+        return c.lr * frac * self.lr_scale
 
     # ------------------------------------------------------------------ rollout
     def _reset_buffer(self):
@@ -126,8 +133,9 @@ class PPO(Algorithm):
         ret = torch.as_tensor(adv + values)
         adv_t = torch.as_tensor(adv)
 
+        lr = self.current_lr()
         for g in self.opt.param_groups:
-            g["lr"] = c.lr
+            g["lr"] = lr
         pg_l, v_l, ent_l, kl_l, cf_l = [], [], [], [], []
         epochs_run = 0
         stop = False
@@ -170,14 +178,15 @@ class PPO(Algorithm):
             "entropy": float(np.mean(ent_l)), "approx_kl": float(np.mean(kl_l)),
             "clip_fraction": float(np.mean(cf_l)), "explained_variance": ev,
             "policy_std": [float(x) for x in self.policy.log_std.exp().detach().numpy()],
-            "lr": c.lr, "epochs_run": epochs_run, "update_seconds": time.perf_counter() - t0,
+            "lr": lr, "epochs_run": epochs_run, "update_seconds": time.perf_counter() - t0,
             "batch": n,
         }
 
     # -------------------------------------------------------------- misc / io
     def set_hparams(self, values: dict) -> dict:
         allowed = {"lr", "gamma", "gae_lambda", "clip", "ent_coef", "vf_coef", "n_steps", "batch_size",
-                   "n_epochs", "max_grad_norm", "target_kl"}
+                   "n_epochs", "max_grad_norm", "target_kl", "anneal_lr", "lr_min_frac", "rollback", "rollback_drop",
+                   "rollback_patience", "rollback_max", "rollback_lr_decay"}
         return update_dataclass(self.cfg, values, allowed)
 
     def state_dict(self) -> dict:

@@ -1,4 +1,4 @@
-﻿"""Central, serialisable configuration for the whole project."""
+"""Central, serialisable configuration for the whole project."""
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict, fields
@@ -91,11 +91,23 @@ class PPOConfig:
     clip: float = 0.2
     ent_coef: float = 0.003
     vf_coef: float = 0.5
-    n_steps: int = 2048
-    batch_size: int = 256
-    n_epochs: int = 8
+    # One environment gives one trajectory, and an episode is 400-1000 control steps, so a 2048-step rollout held only
+    # 2-5 episodes: very noisy advantages. A longer rollout with fewer, gentler epochs per update keeps each policy
+    # step small and well estimated (the usual cure for PPO "forgetting" a skill it had learned).
+    n_steps: int = 4096
+    batch_size: int = 512
+    n_epochs: int = 5
     max_grad_norm: float = 0.5
-    target_kl: float = 0.05
+    target_kl: float = 0.02          # an update stops early once the mean KL passes 1.5 x this
+    anneal_lr: bool = True           # linear decay of the learning rate over total_timesteps (standard PPO practice)
+    lr_min_frac: float = 0.1         # ...but never below this fraction of lr
+    # Safeguard against policy collapse: if the recent average reward falls well below the best seen, go back to the
+    # best checkpoint (weights, optimiser, reward scaling) and continue with a smaller learning rate.
+    rollback: bool = True
+    rollback_drop: float = 0.4       # collapse = recent mean reward below (1 - drop) x best recent mean reward
+    rollback_patience: int = 60      # episodes since the best before a collapse is declared
+    rollback_max: int = 6
+    rollback_lr_decay: float = 0.5   # multiply the learning rate by this at each rollback (floor 1/8)
     hidden: tuple = (64, 64)
     total_timesteps: int = 3_000_000
     seed: int = 0
@@ -119,7 +131,7 @@ def update_dataclass(obj, values: dict, allowed: set | None = None) -> dict:
         cur = getattr(obj, k)
         try:
             if isinstance(cur, bool):
-                nv = bool(v)
+                nv = (v.strip().lower() in ("1", "true", "yes", "on")) if isinstance(v, str) else bool(v)
             elif isinstance(cur, int):
                 nv = int(v)
             elif isinstance(cur, float):

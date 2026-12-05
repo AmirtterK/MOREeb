@@ -34,7 +34,7 @@ function ReplayBar() {
             {[0.25, 0.5, 1, 2, 4, 8].map((sp) => (
               <button key={sp} className={`rounded px-1.5 py-0.5 ${r.speed === sp ? 'bg-sky-400 text-black' : 'bg-white/10 hover:bg-white/20'}`} onClick={() => { r.speed = sp }}>{sp}x</button>
             ))}
-            <button className="ml-auto rounded bg-white/10 px-2 py-0.5 hover:bg-white/20" onClick={stopReplay}>{live.demo ? 'Back to the truck' : 'Back to live'}</button>
+            <button className="ml-auto rounded bg-white/10 px-2 py-0.5 hover:bg-white/20" onClick={stopReplay}>{live.demo ? 'Back to training' : 'Back to live'}</button>
           </div>
           <input type="range" className="mt-1.5 w-full" min={0} max={Math.max(0.01, total)} step={0.01} value={r.clock}
             onChange={(e) => { r.clock = Number(e.target.value); r.playing = false }} />
@@ -53,13 +53,15 @@ export default function Episodes() {
   const compareA = useApp((s) => s.compareA)
   const compareB = useApp((s) => s.compareB)
   const [sort, setSort] = useState<'recent' | 'best' | 'success'>('recent')
+  const [all, setAll] = useState(false)
+  const limit = all ? Infinity : 60
 
   const rows = useMemo(() => {
     const e = [...episodes]
-    if (sort === 'recent') return e.slice(-60).reverse()
-    if (sort === 'best') return e.sort((a, b) => b.max_elev - a.max_elev || b.reward - a.reward).slice(0, 60)
-    return e.filter((x) => x.success).sort((a, b) => a.time - b.time).slice(0, 60)
-  }, [episodes, sort])
+    if (sort === 'recent') return e.slice(-limit).reverse()
+    if (sort === 'best') return e.sort((a, b) => b.max_elev - a.max_elev || b.reward - a.reward).slice(0, limit)
+    return e.filter((x) => x.success).sort((a, b) => a.time - b.time).slice(0, limit)
+  }, [episodes, sort, limit])
 
   const ghostIds = useMemo(() => [compareA, compareB, selected].filter((x): x is number => x != null), [compareA, compareB, selected])
 
@@ -128,10 +130,16 @@ export default function Episodes() {
             {rows.length === 0 && <tr><td colSpan={7} className="p-3 text-center text-zinc-100/45">No episodes finished yet.</td></tr>}
           </tbody>
         </table>
+        {episodes.length > 60 && (
+          <button className="w-full border-t border-white/5 py-1 text-[11px] text-zinc-100/70 hover:bg-white/10" onClick={() => setAll((v) => !v)}>
+            {all ? 'Show fewer' : `Show all ${episodes.length} episodes`}
+          </button>
+        )}
       </div>
       <div className="px-1 text-[10px] leading-4 text-zinc-100/45">
-        Only first, recent, best, successful and sampled episodes keep replay frames; others report that honestly. Paths are the real
-        trajectories Python recorded (the selected episode is drawn as a ghost line on the dune).
+        {live.demo
+          ? 'Every episode of the recording keeps its full replay (recorded physics states, not re-simulated). Paths are the real trajectories; the selected episode is drawn as a ghost line on the dune.'
+          : 'Only first, recent, best, successful and sampled episodes keep replay frames; others report that honestly. Paths are the real trajectories Python recorded (the selected episode is drawn as a ghost line on the dune).'}
       </div>
     </div>
   )

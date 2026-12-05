@@ -1,4 +1,4 @@
-﻿# Moreeb — Live Reinforcement Learning on Moreeb Hill
+# Moreeb — Live Reinforcement Learning on Moreeb Hill
 
 An AI-controlled off-road truck learns to climb a Moreeb-Hill-inspired dune (Tal Moreeb, Liwa, Abu Dhabi)
 through trial and error. **Python runs the real physics + PPO training; the browser only renders what Python streams.**
@@ -31,19 +31,26 @@ The policy sees 37 inputs, including the stuck timer, the episode timer and wher
 Known result: in a recorded 800k-step run the agent reaches the summit in about 17.9-21.3 s, but it does **not** stay on the
 green line (its runs end about 14 m to the side of it at the summit), so the corridor is not yet the clearly best route. Not fixed yet.
 
-## Recorded demo mode (no backend)
+## Recorded demo mode (no backend) and deploying to Vercel
 
-The `demo` branch can play back a real, recorded training run with no Python backend (`frontend/public/demo/*.json`):
-a training timeline, nine policy snapshots with deterministic truck replays, a guided tour, and the Network tab running
-the saved weights.
+On load the app looks for the Python backend (`/api/health`). If it is there you get the live trainer; if it is not (a static
+host such as Vercel, a stopped server, or `?demo` in the URL) it switches to a recording of a real training run instead. If the
+backend disappears mid-session for 10 s it switches to the demo too. The demo is the live train mode, recorded:
+the truck drives episode 1, 2, 3 ... in order and the HUD, charts, sand spray, episode list and Network tab update exactly as
+they do live, because the recording is fed through the same message handler as the WebSocket (`frontend/src/demo.ts`).
+Training stops once the truck has reached the summit a few times. Every episode keeps its full replay (Episodes tab, ▶).
 
+- Deploy without a backend: import the repo in Vercel, set **Root Directory** to `frontend` (everything else comes from
+  `frontend/vercel.json`), and deploy. Any static host works the same way: `cd frontend && npm run build`, serve `dist/`.
 - Dev: open `http://localhost:5173/?demo` (the app also falls back to the demo automatically if the backend is unreachable).
 - Static build: `cd frontend` then `npm run build:demo`, and host `dist/` anywhere (paths are relative).
-- Make new data: run `colab/MOREeb_demo_training.ipynb` in Google Colab (or `python backend/colab_train.py --steps 800000
-  --out demo_export` locally), then copy the exported `meta`, `episodes`, `updates`, `evals`, `feedback`, `milestones` and
-  `train_replays` json files into `frontend/public/demo/`. `terrain`, `vehicle` and `preview` come from the running backend
-  (`/api/terrain`, `/api/vehicle`, `/api/preview`).
-
+- Make new data: run `colab/MOREeb_demo_training.ipynb` in Google Colab, or on your machine from `backend/`:
+  `python record_demo.py --out demo_export --publish ../frontend/public/demo`. It runs the real `TrainingSession` unpaced and
+  records every control step, the policy weights each time they change, and every episode / update / feedback / evaluation event.
+  `--stop-after-summits N` (default 3), `--max-steps` (safety cap, default 600k) and `--seed` control when it stops.
+- Files in `frontend/public/demo/`: `meta.json`, `events.json`, `frames.bin.gz` (column-major, delta-coded 16-bit frames),
+  `weights.bin.gz` (float32 weights per policy version), `terrain.json`, `vehicle.json`, `preview.json`.
+  The old `colab_train.py` exporter (sampled replays, nine snapshots) is superseded and its files are no longer read.
 ## Layout
 
 ```

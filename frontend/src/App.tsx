@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Scene from './scene/Scene'
 import Controls from './components/Controls'
 import Hud from './components/Hud'
@@ -10,6 +10,7 @@ import { getVehicleState, live } from './live'
 import { useApp } from './store'
 import { connect, disconnect } from './ws'
 import { DEMO_FORCED, startDemo, useDemo } from './demo'
+import { detectBackend } from './backend'
 import DemoControls, { DemoBanner } from './components/DemoControls'
 import type { CameraMode, Tab } from './types'
 
@@ -194,30 +195,39 @@ export default function App() {
   const setData = useApp((s) => s.setData)
   const [leftTab, setLeftTab] = useState<LeftTab>('run')
   const [hidden, setHidden] = useState(false)
+  // 'checking' = looking for the Python backend; 'live' = it is there; 'demo' = recorded demo (no backend, `?demo`, or it went away)
+  const [mode, setMode] = useState<'checking' | 'live' | 'demo'>(DEMO_FORCED ? 'demo' : 'checking')
   const mobile = useMobile()
 
+  const toDemo = useCallback(async () => {
+    disconnect()
+    setMode('demo')
+    const ok = await startDemo()
+    if (!ok) setData({ loadError: 'Could not load the recorded demo (frontend/public/demo).' })
+  }, [setData])
+
+  // Look for the Python backend first; no backend (a static deployment such as Vercel) means the recorded demo.
   useEffect(() => {
-    if (DEMO_FORCED) {
-      void startDemo().then((ok) => { if (!ok) setData({ loadError: 'Could not load the demo data (public/demo/*.json).' }) })
-      return
-    }
-    connect()
+    if (DEMO_FORCED) { void toDemo(); return }
+    let alive = true // React StrictMode runs effects twice in dev: only the last run may act
     ;(async () => {
+      if (!(await detectBackend())) { if (alive) await toDemo(); return }
+      if (!alive) return
+      setMode('live')
+      connect()
       try {
         const [t, v, p] = await Promise.all([
           fetch('/api/terrain').then((r) => r.json()),
           fetch('/api/vehicle').then((r) => r.json()),
           fetch('/api/preview').then((r) => r.json()),
         ])
-        setData({ terrain: t, vehicleCfg: v, vehicle: p, loadError: null })
+        if (alive) setData({ terrain: t, vehicleCfg: v, vehicle: p, loadError: null })
       } catch {
-        // no backend (for example a static deployment): fall back to the recorded demo if its data is there
-        disconnect()
-        const ok = await startDemo()
-        if (!ok) setData({ loadError: 'Cannot reach the Python backend on :8000. Start it first (see README).' })
+        if (alive) await toDemo() // it answered the probe but then went away
       }
     })()
-  }, [setData])
+    return () => { alive = false }
+  }, [setData, toDemo])
 
   // keyboard: Q/W/E = left tabs, 1-4 = right tabs, H = hide/show panels
   useEffect(() => {
@@ -237,15 +247,23 @@ export default function App() {
   }, [setData])
 
   const demoOn = useDemo((s) => s.active)
+  const loadPct = useDemo((s) => s.loadPct)
   const rightTabs = demoOn ? RIGHT.filter((x) => x.id !== 'eval') : RIGHT
   const getState = useCallback(() => getVehicleState() ?? useApp.getState().vehicle, [])
   const status = useApp((s) => s.status)
   const conn = useApp((s) => s.conn)
 
+  // The backend dropped and did not come back (stopped, crashed, network gone): after 10 s of that, switch to the recorded demo.
+  useEffect(() => {
+    if (mode !== 'live' || conn === 'connected') return
+    const id = window.setTimeout(async () => { if (!(await detectBackend(2))) void toDemo() }, 10000)
+    return () => window.clearTimeout(id)
+  }, [mode, conn, toDemo])
+
   return (
     <div className="relative h-full w-full overflow-hidden">
       {terrain ? <Scene getState={getState} /> : (
-        <div className="flex h-full items-center justify-center text-zinc-200/80">{loadError ?? (DEMO_FORCED ? 'Loading demo data…' : 'Loading terrain from Python…')}</div>
+        <div className="flex h-full items-center justify-center text-zinc-200/80">{loadError ?? (mode === 'checking' ? 'Looking for the Python backend…' : mode === 'demo' ? `Loading the recording… ${loadPct}%` : 'Loading terrain from Python…')}</div>
       )}
 
       {mobile ? <MobileDock conn={conn} status={status} /> : hidden ? (

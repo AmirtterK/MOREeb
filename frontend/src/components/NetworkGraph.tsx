@@ -36,11 +36,11 @@ function ingest() {
   if (!m || m === seenMsg) return
   seenMsg = m
   const cur: Snap = { actor: toLayers(m.actor), critic: toLayers(m.critic), updates: m.updates }
-  if (!refSnap || refSnap.actor[0].w.length !== cur.actor[0].w.length || (!live.demo && prevSnap && cur.updates < prevSnap.updates)) {
+  if (!refSnap || refSnap.actor[0].w.length !== cur.actor[0].w.length || (prevSnap && cur.updates < prevSnap.updates)) {
     refSnap = cur // first weights ever, new architecture, or training was reset
     hist.length = 0
   }
-  if (!live.demo && prevSnap && cur.updates > prevSnap.updates && prevSnap.actor[0].w.length === cur.actor[0].w.length) {
+  if (prevSnap && cur.updates > prevSnap.updates && prevSnap.actor[0].w.length === cur.actor[0].w.length) {
     const n = cur.updates - prevSnap.updates
     hist.push({
       u: cur.updates,
@@ -98,7 +98,16 @@ function drawGraph(cv: HTMLCanvasElement, net: NetKey, view: GraphView) {
 
   const top = 24, bot = view === 'learn' ? 92 : 20
   const netH = H - top - bot
-  const labelW = 76
+  // Input labels: sized to the row height, as bright as the rest of the UI, and given as much room as the longest one needs.
+  const showLabels = netH / sizes[0] >= 8
+  const labelFont = Math.max(7.5, Math.min(10, netH / sizes[0] - 1))
+  let labelW = 76
+  if (showLabels) {
+    ctx.font = `${labelFont}px ui-sans-serif, system-ui`
+    let w = 0
+    for (const s of cfg.obs_labels) w = Math.max(w, ctx.measureText(s).width)
+    labelW = Math.min(Math.round(W * 0.36), Math.ceil(w) + 18)
+  }
   const outW = net === 'actor' ? 64 : 46
   const x0 = labelW + 6, x1 = W - outW - 8
   const xs = sizes.map((_, li) => x0 + (li * (x1 - x0)) / (L - 1))
@@ -110,7 +119,7 @@ function drawGraph(cv: HTMLCanvasElement, net: NetKey, view: GraphView) {
   ctx.fillStyle = '#a1a1aa'
   ctx.font = '10px ui-sans-serif, system-ui'
   const sub = view === 'live'
-    ? (obs ? 'live: orange line = pushes the next neuron up, blue = down' : 'waiting for a frame\u2026')
+    ? (obs ? 'live: red line = pushes the next neuron up, blue = down' : 'waiting for a frame\u2026')
     : refSnap && prevSnap ? `weight change, update ${refSnap.updates} \u2192 ${prevSnap.updates}  (green = grew, red = shrank)` : 'waiting for weights\u2026'
   ctx.fillText(sub, 98, 14)
 
@@ -150,7 +159,7 @@ function drawGraph(cv: HTMLCanvasElement, net: NetKey, view: GraphView) {
         const a = Math.abs(s) / max
         if (Math.abs(s) < thr || a < 0.02) continue
         const alpha = (0.1 + 0.8 * a).toFixed(2)
-        ctx.strokeStyle = rl ? (s > 0 ? `rgba(52,211,153,${alpha})` : `rgba(248,113,113,${alpha})`) : (s > 0 ? `rgba(255,170,80,${alpha})` : `rgba(80,150,255,${alpha})`)
+        ctx.strokeStyle = rl ? (s > 0 ? `rgba(52,211,153,${alpha})` : `rgba(248,113,113,${alpha})`) : (s > 0 ? `rgba(248,70,70,${alpha})` : `rgba(80,150,255,${alpha})`)
         ctx.lineWidth = 0.3 + 1.5 * a
         ctx.beginPath()
         ctx.moveTo(xs[l], yOf(l, i))
@@ -170,7 +179,7 @@ function drawGraph(cv: HTMLCanvasElement, net: NetKey, view: GraphView) {
       let fill = '#27272a'
       if (view === 'learn') {
         const a = cm > 0 ? Math.sqrt(change[li][i] / cm) : 0
-        fill = `rgb(${Math.round(39 + 212 * a)},${Math.round(39 + 152 * a)},${Math.round(42 - 6 * a)})`
+        fill = `rgb(${Math.round(39 + 200 * a)},${Math.round(39 + 29 * a)},${Math.round(42 + 26 * a)})`
       } else {
         const a = acts[li]
         if (a) fill = col(clamp1(li === 0 ? (a[i] ?? 0) / 3 : a[i] ?? 0))
@@ -179,11 +188,17 @@ function drawGraph(cv: HTMLCanvasElement, net: NetKey, view: GraphView) {
       ctx.beginPath()
       ctx.arc(xs[li], yOf(li, i), r, 0, Math.PI * 2)
       ctx.fill()
-      if (li === 0 && netH / n >= 8) {
-        ctx.fillStyle = '#a1a1aa'
-        ctx.font = '8px ui-sans-serif, system-ui'
+      if (r >= 1.3) { ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 0.7; ctx.stroke() } // so dark (near-zero) neurons stay visible
+      if (li === 0 && showLabels) {
+        ctx.font = `${labelFont}px ui-sans-serif, system-ui`
         ctx.textAlign = 'right'
-        ctx.fillText((cfg.obs_labels[i] ?? '').slice(0, 14), xs[0] - r - 4, yOf(0, i) + 3)
+        const label = cfg.obs_labels[i] ?? ''
+        const lx = xs[0] - r - 5, ly = yOf(0, i) + labelFont * 0.35
+        ctx.lineWidth = 3
+        ctx.strokeStyle = 'rgba(12,12,14,0.9)'
+        ctx.strokeText(label, lx, ly)
+        ctx.fillStyle = '#e4e4e7'
+        ctx.fillText(label, lx, ly)
         ctx.textAlign = 'left'
       }
     }
@@ -222,12 +237,12 @@ function drawGraph(cv: HTMLCanvasElement, net: NetKey, view: GraphView) {
     ctx.fillText('mean |\u0394weight| per PPO update', cx0, cy0 - 5)
     const hh = live.demoHist ?? hist
     if (hh.length < 2) {
-      ctx.fillText((live.demo ? 'drag the timeline forward to see the weights change' : 'collecting updates\u2026 (press Start and let it train)'), cx0 + 8, cy0 + ch / 2 + 3)
+      ctx.fillText('collecting updates\u2026 (press Start and let it train)', cx0 + 8, cy0 + ch / 2 + 3)
     } else {
       const series = hh.map((h) => (net === 'actor' ? h.a : h.c))
       let mx = 1e-9
       for (const s of series) for (const v of s) mx = Math.max(mx, v)
-      const colors = ['#fbbf24', '#34d399', '#60a5fa']
+      const colors = ['#f87171', '#34d399', '#60a5fa']
       const names = ['inputs\u2192h1', 'h1\u2192h2', 'h2\u2192out']
       for (let k = 0; k < colors.length; k++) {
         ctx.strokeStyle = colors[k]
@@ -307,7 +322,7 @@ function drawGroups(cv: HTMLCanvasElement, net: NetKey) {
     for (const v of push[k]) mx = Math.max(mx, Math.abs(v))
     push[k].forEach((v, r) => {
       const wdt = (Math.abs(v) / mx) * (colW / 2 - 6)
-      ctx.fillStyle = v >= 0 ? 'rgb(255,170,80)' : 'rgb(80,150,255)'
+      ctx.fillStyle = v >= 0 ? 'rgb(248,70,70)' : 'rgb(80,150,255)'
       ctx.fillRect(v >= 0 ? cx : cx - wdt, top + r * rowH + 2, Math.max(1, wdt), Math.max(2, rowH - 4))
     })
   }
@@ -352,7 +367,7 @@ export default function NetworkGraph({ net, view }: { net: NetKey; view: GraphVi
         <div className="mb-1 text-xs font-semibold text-zinc-200">Which input groups push each output right now</div>
         <canvas ref={pref} className="h-[210px] w-full" />
         <div className="mt-1 text-[10px] leading-4 text-zinc-100/55">
-          For each output, how much each group of inputs is pushing it up (orange) or down (blue) at this moment, estimated from the live network
+          For each output, how much each group of inputs is pushing it up (red) or down (blue) at this moment, estimated from the live network
           (each bar is scaled within its own output).
         </div>
       </div>

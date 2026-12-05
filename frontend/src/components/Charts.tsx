@@ -5,7 +5,6 @@ import {
   type ChartData, type ChartOptions,
 } from 'chart.js'
 import { useApp } from '../store'
-import { live } from '../live'
 
 ChartJS.register(LinearScale, CategoryScale, PointElement, LineElement, Tooltip, Legend)
 
@@ -62,8 +61,7 @@ const fromPrev = (axis: 'x' | 'y') => (ctx: any) => {
 }
 
 function makeOptions(xLabel: string | undefined, multi: boolean, xKey: string): ChartOptions<'line'> {
-  // Demo playback feeds ten charts several times a second: tweening them would keep ten canvases redrawing at 60 fps.
-  const still = live.demo
+  const still = false
   return {
     responsive: true,
     maintainAspectRatio: false,
@@ -129,7 +127,7 @@ const Chart = memo(function Chart({ lines, xKey, xLabel }: { lines: Line1[]; xKe
   if (lines.every((l) => l.pts.length < 2)) {
     return <div className="flex h-full items-center justify-center text-[11px] text-zinc-100/40">No data yet - start training.</div>
   }
-  return <Line data={data as any} options={options} updateMode={live.demo ? 'none' : undefined} />
+  return <Line data={data as any} options={options} />
 })
 
 export default function Charts() {
@@ -151,7 +149,7 @@ export default function Charts() {
       reward: [{ name: 'raw', color: '#60a5fa55', pts: P('reward') }, { name: 'avg', color: '#60a5fa', pts: P('rewardAvg'), smooth: true, width: 2 }] as Line1[],
       elev: [{ name: 'raw', color: '#7ee0a255', pts: P('maxElev') }, { name: 'avg', color: '#4ade80', pts: P('maxElevAvg'), smooth: true, width: 2 }] as Line1[],
       success: [{ name: 'success %', color: '#a78bfa', pts: P('success'), smooth: true }] as Line1[],
-      slip: [{ name: 'slip', color: '#f87171', pts: P('slip'), smooth: true }, { name: 'backslide', color: '#facc15', pts: P('backSlide'), smooth: true }] as Line1[],
+      slip: [{ name: 'slip', color: '#f87171', pts: P('slip'), smooth: true }, { name: 'backslide', color: '#22d3ee', pts: P('backSlide'), smooth: true }] as Line1[],
     }
   }, [episodes])
 
@@ -164,8 +162,8 @@ export default function Charts() {
     return {
       loss: [{ name: 'actor', color: '#60a5fa', pts: P('actor') }, { name: 'critic', color: '#f472b6', pts: P('critic') }] as Line1[],
       entropy: [{ name: 'entropy', color: '#34d399', pts: P('entropy') }] as Line1[],
-      std: [{ name: 'throttle', color: '#facc15', pts: P('std0') }, { name: 'steering', color: '#60a5fa', pts: P('std1') }, { name: 'brake', color: '#f87171', pts: P('std2') }] as Line1[],
-      klclip: [{ name: 'approx KL', color: '#c084fc', pts: P('kl') }, { name: 'clip fraction', color: '#fb923c', pts: P('clip') }] as Line1[],
+      std: [{ name: 'throttle', color: '#34d399', pts: P('std0') }, { name: 'steering', color: '#60a5fa', pts: P('std1') }, { name: 'brake', color: '#f87171', pts: P('std2') }] as Line1[],
+      klclip: [{ name: 'approx KL', color: '#c084fc', pts: P('kl') }, { name: 'clip fraction', color: '#f87171', pts: P('clip') }] as Line1[],
       ev: [{ name: 'explained var', color: '#2dd4bf', pts: P('ev') }] as Line1[],
     }
   }, [updates])

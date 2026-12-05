@@ -1,6 +1,5 @@
 import { useApp } from '../store'
 import { live } from '../live'
-import { useDemo } from '../demo'
 
 const f = (v: number | null | undefined, d = 1, unit = '') => (v == null || !Number.isFinite(v) ? '—' : `${v.toFixed(d)}${unit}`)
 
@@ -23,8 +22,6 @@ export default function Hud() {
   const status = useApp((x) => x.status)
   const conn = useApp((x) => x.conn)
   const evalLabel = useApp((x) => x.evalLabel)
-  const demo = live.demo
-  const snap = useDemo((d) => d.milestones[d.ms]?.label)
   const total = useApp((x) => x.terrain?.hmax ?? 0)
   const pct = s ? Math.min(100, (s.total_steps / Math.max(1, s.target_steps)) * 100) : 0
   const climb = s && total ? Math.min(100, Math.max(0, (s.elev / total) * 100)) : 0
@@ -55,10 +52,10 @@ export default function Hud() {
             <div className="h-1.5 overflow-hidden rounded bg-white/10"><div className="h-full bg-zinc-300" style={{ width: `${climb}%` }} /></div>
           </div>
           <div className="grid grid-cols-2 gap-x-6 gap-y-0.5">
-            <Row k={demo ? 'Run time' : 'Episode'} v={demo ? f(s.ep_time, 1, ' s') : `${s.episode}`} />
-            <Row k={demo ? 'Run reward' : 'Ep. reward'} v={f(s.ep_reward)} />
+            <Row k="Episode" v={`${s.episode}`} />
+            <Row k="Ep. reward" v={f(s.ep_reward)} />
             <Row k="Speed" v={f(s.speed * 3.6, 0, ' km/h')} />
-            <Row k={demo ? 'Mean slip (run)' : 'Wheel slip'} v={f(s.slip, 2)} />
+            <Row k="Wheel slip" v={f(s.slip, 2)} />
             <Row k="Episodes" v={`${s.episodes}`} />
             <Row k="PPO updates" v={`${s.updates}`} />
             <Row k="Recent reward" v={f(s.recent_reward)} />
@@ -66,8 +63,8 @@ export default function Hud() {
             <Row k="Success (30 eps)" v={s.success_rate == null ? '—' : `${(s.success_rate * 100).toFixed(0)}%`} />
             <Row k="Best elevation" v={f(s.best_elev, 1, ' m')} />
             <Row k="Best summit time" v={s.best_time == null ? '\u2014' : f(s.best_time, 1, ' s')} />
-            <Row k={demo ? 'Steps/s (recorded)' : 'Env steps/s'} v={f(s.env_steps_per_sec, 0)} />
-            {demo ? <Row k="Snapshot" v={snap ?? '\u2014'} /> : <Row k="Realtime x" v={f(s.sim_realtime, 1)} />}
+            <Row k="Env steps/s" v={f(s.env_steps_per_sec, 0)} />
+            <Row k="Realtime x" v={f(s.sim_realtime, 1)} />
           </div>
         </>
       )}

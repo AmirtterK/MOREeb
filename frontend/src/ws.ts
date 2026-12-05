@@ -42,7 +42,7 @@ export function playReplay(ep: number) {
 }
 export function stopReplay() { live.replay = null; set({ replayEp: null, replayNote: null }); hooks.demoStop?.() }
 
-function onMessage(m: any) {
+export function onMessage(m: any) {
   switch (m.type) {
     case 'frame': pushFrame(m); break
     case 'weights': live.weights = m; break

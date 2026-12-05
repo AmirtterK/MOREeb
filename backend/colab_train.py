@@ -1,4 +1,6 @@
-"""Headless trainer + demo exporter (made for Google Colab, works anywhere).
+"""SUPERSEDED by record_demo.py (kept for reference): the app no longer reads this exporter's output.
+
+Old headless trainer + demo exporter (sampled replays + nine snapshots).
 
 Trains PPO exactly like the live app does, and records everything the static "demo" needs so the Python backend
 does not have to be deployed:
@@ -105,7 +107,7 @@ def main():
     ap.add_argument("--steps", type=int, default=800_000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="demo_export")
-    ap.add_argument("--n-steps", type=int, default=2048)
+    ap.add_argument("--n-steps", type=int, default=PPOConfig().n_steps)
     ap.add_argument("--eval-every", type=int, default=5, help="updates between deterministic evaluations")
     args = ap.parse_args()
 
@@ -174,6 +176,7 @@ def main():
             obs = nobs
 
         before = layer_snapshot(ppo.policy)
+        ppo.progress = min(1.0, steps / args.steps)
         m = ppo.update(obs, False)
         after = layer_snapshot(ppo.policy)
         m["dw_actor"] = [float((a - b).abs().mean()) for a, b in zip(after["actor"], before["actor"])]
