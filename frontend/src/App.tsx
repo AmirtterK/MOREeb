@@ -11,6 +11,7 @@ import { useApp } from './store'
 import { connect, disconnect } from './ws'
 import { DEMO_FORCED, startDemo, useDemo } from './demo'
 import { detectBackend } from './backend'
+import { Car } from 'lucide-react'
 import DemoControls, { DemoBanner } from './components/DemoControls'
 import type { CameraMode, Tab } from './types'
 
@@ -146,7 +147,7 @@ function MobileDock({ conn, status }: { conn: string; status: string }) {
   return (
     <>
       <div className="panel pointer-events-none absolute left-2 px-2.5 py-1 text-[11px]" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)' }}>
-        <span className="font-bold tracking-wide text-zinc-300">Moreeb</span>
+        <span className="inline-flex items-center gap-1 font-bold tracking-wide text-zinc-300"><Car size={13} strokeWidth={2.2} className="text-[#e7c98a]" />Moreeb</span>
         <span className="ml-2 uppercase tracking-wide text-zinc-100/70">{conn === 'connected' ? status : conn}</span>
       </div>
 
@@ -277,7 +278,7 @@ export default function App() {
           {/* left dock: one compact panel, tabbed */}
           <div className="panel pointer-events-auto absolute left-4 top-4 flex max-h-[calc(100%-2rem)] w-[270px] flex-col gap-2 px-3 py-2.5">
             <div className="flex items-baseline gap-2">
-              <span className="text-base font-bold tracking-wide text-zinc-300">Moreeb</span>
+              <span className="inline-flex items-center gap-1.5 text-base font-bold tracking-wide text-zinc-300"><Car size={18} strokeWidth={2.2} className="text-[#e7c98a]" />Moreeb</span>
               <span className="text-[10px] uppercase tracking-wide text-zinc-100/70">{conn === 'connected' ? status : conn}</span>
               <button onClick={() => setHidden(true)} title="Hide panels (H)" className="ml-auto rounded px-1.5 text-xs text-zinc-100/60 hover:bg-white/15">✕</button>
             </div>
