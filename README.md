@@ -1,4 +1,4 @@
-# Moreeb — Live Reinforcement Learning on Moreeb Hill
+﻿# Moreeb — Live Reinforcement Learning on Moreeb Hill
 
 An AI-controlled off-road truck learns to climb a Moreeb-Hill-inspired dune (Tal Moreeb, Liwa, Abu Dhabi)
 through trial and error. **Python runs the real physics + PPO training; the browser only renders what Python streams.**
@@ -54,7 +54,7 @@ Training stops once the truck has reached the summit a few times. Every episode 
 ## Layout
 
 ```
-MOREeb/
+Moreeb/
   backend/    Python: terrain, vehicle physics (Numba), Gymnasium env, PPO, FastAPI server
   frontend/   React + TypeScript + R3F dashboard
 ```
